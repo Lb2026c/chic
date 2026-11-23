@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">一橱晴好 · 小程序头像</title>
+  <desc id="desc">深绿色底上的米白色衣架，搭配浅绿色圆形对勾，表达数字衣橱与穿对场合。</desc>
+  <rect width="1024" height="1024" fill="#31574b"/>
+  <g fill="none" stroke="#f6f6ef" stroke-width="42" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M456 329c0-35 26-62 59-62 34 0 61 27 61 61 0 25-12 42-34 57l-30 21v34"/>
+    <path d="M512 440 270 582c-24 14-14 48 14 48h456c28 0 38-34 14-48L512 440Z"/>
+  </g>
+  <circle cx="695" cy="640" r="114" fill="#31574b"/>
+  <circle cx="695" cy="640" r="94" fill="#dfe9ce"/>
+  <path d="m652 641 29 30 57-63" fill="none" stroke="#31574b" stroke-width="23" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

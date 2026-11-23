@@ -1,0 +1,23 @@
+{
+  "name": "穿对",
+  "appid": "__UNI__CHICWARDROBE",
+  "description": "面向真实生活场景的穿搭建议与数字衣橱",
+  "versionName": "0.1.0",
+  "versionCode": "10",
+  "transformPx": false,
+  "uniStatistics": { "enable": false },
+  "app-plus": {
+    "usingComponents": true,
+    "nvueStyleCompiler": "uni-app"
+  },
+  "mp-weixin": {
+    "appid": "wxf9603639f22e48ab",
+    "setting": { "urlCheck": true, "es6": true, "postcss": true, "minified": true },
+    "usingComponents": true,
+    "__usePrivacyCheck__": true
+  },
+  "h5": {
+    "title": "穿对 · 场景穿搭",
+    "router": { "mode": "hash" }
+  }
+}

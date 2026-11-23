@@ -1,0 +1,20 @@
+.archive/
+**/node_modules/
+**/dist/
+backend/data/
+**/.env
+**/.env.local
+**/.env.*.local
+**/*.log
+
+# 第三方参考仓库（AI 试穿研究资料），只保留索引说明
+dev/*
+!dev/README.md
+
+# uni-app 编译产物（frontend/scripts/wechat-local.mjs 生成）
+wx_object/miniprogram/
+wx_object/project.private.config.json
+
+# IDE / 工具目录
+.zcode/
+.agents/

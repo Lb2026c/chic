@@ -1,0 +1,28 @@
+{
+  "pages": [
+    { "path": "pages/home/index", "style": { "navigationBarTitleText": "穿对", "navigationStyle": "custom" } },
+    { "path": "pages/scenes/index", "style": { "navigationBarTitleText": "选择场合" } },
+    { "path": "pages/recommendations/index", "style": { "navigationBarTitleText": "穿搭建议" } },
+    { "path": "pages/wardrobe/index", "style": { "navigationBarTitleText": "我的衣橱" } },
+    { "path": "pages/wardrobe/edit", "style": { "navigationBarTitleText": "添加衣物" } },
+    { "path": "pages/outfits/index", "style": { "navigationBarTitleText": "已保存搭配" } },
+    { "path": "pages/account/index", "style": { "navigationBarTitleText": "账号" } }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#f5f2eb",
+    "backgroundColor": "#f5f2eb"
+  },
+  "tabBar": {
+    "color": "#62695f",
+    "selectedColor": "#274b3d",
+    "backgroundColor": "#fffdf8",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "今日", "iconPath": "static/navigation/home-default.png", "selectedIconPath": "static/navigation/home-active.png" },
+      { "pagePath": "pages/wardrobe/index", "text": "衣橱", "iconPath": "static/navigation/wardrobe-default.png", "selectedIconPath": "static/navigation/wardrobe-active.png" },
+      { "pagePath": "pages/outfits/index", "text": "搭配", "iconPath": "static/navigation/outfits-default.png", "selectedIconPath": "static/navigation/outfits-active.png" },
+      { "pagePath": "pages/account/index", "text": "我的", "iconPath": "static/navigation/account-default.png", "selectedIconPath": "static/navigation/account-active.png" }
+    ]
+  }
+}

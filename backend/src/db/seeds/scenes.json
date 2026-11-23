@@ -1,0 +1,189 @@
+[
+  {
+    "code": "interview_finance",
+    "name": "面试 · 金融/咨询/律所",
+    "category": "work",
+    "formality": 4,
+    "description": "深色套装 + 浅色衬衫 + 皮鞋，稳重利落。",
+    "bundleCode": "interview_season",
+    "sourceRef": "行业顾问 / 附录 A",
+    "sort": 1,
+    "requiredItems": ["西装外套", "衬衫", "西裤或及膝裙", "皮鞋"],
+    "forbiddenItems": ["运动鞋", "拖鞋", "破洞牛仔", "短裙"],
+    "palette": ["#1F2933", "#FFFFFF", "#3B4A5A", "#C9B79C"],
+    "taboos": [
+      { "type": "color", "rule": "避免大面积荧光色与夸张印花", "weight": 10, "source": "行业顾问" },
+      { "type": "item", "rule": "避免运动鞋、拖鞋、破洞牛仔", "weight": 15, "source": "行业顾问" },
+      { "type": "detail", "rule": "避免短裙、过紧版型与浓香水", "weight": 8, "source": "行业顾问" }
+    ],
+    "questions": [
+      { "key": "companyType", "text": "公司类型", "options": ["外资", "国有", "民营"] },
+      { "key": "round", "text": "面试轮次", "options": ["HR 初面", "业务面", "终面"] },
+      { "key": "city", "text": "城市", "options": ["一线", "新一线", "其他"] }
+    ],
+    "weightConfig": { "scene_fit": 0.32, "color": 0.18, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "interview_tech",
+    "name": "面试 · 互联网/科技",
+    "category": "work",
+    "formality": 3,
+    "description": "干净衬衫或 Polo + 休闲西裤 + 简约鞋，不必全套正装。",
+    "bundleCode": "interview_season",
+    "sourceRef": "场景库 3.2",
+    "sort": 2,
+    "requiredItems": ["衬衫或 Polo", "休闲西裤", "简约鞋"],
+    "forbiddenItems": ["全套正装", "大 logo", "褶皱 T 恤"],
+    "palette": ["#FFFFFF", "#2B2B2B", "#5A6B7B", "#C9B79C"],
+    "taboos": [
+      { "type": "item", "rule": "全套正装过度", "weight": 8, "source": "场景库 3.2" },
+      { "type": "detail", "rule": "避免大 logo 与褶皱 T 恤", "weight": 10, "source": "场景库 3.2" }
+    ],
+    "questions": [
+      { "key": "round", "text": "面试轮次", "options": ["HR 初面", "业务面", "终面"] }
+    ],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "daily_commute",
+    "name": "日常通勤",
+    "category": "work",
+    "formality": 2,
+    "description": "舒适 + 可外穿，兼顾空调房温差。",
+    "sourceRef": "场景库 3.2",
+    "sort": 3,
+    "requiredItems": ["舒适上衣", "可外穿外套", "长裤", "舒适鞋"],
+    "forbiddenItems": ["过度暴露", "磨脚新鞋"],
+    "palette": ["#2B2B2B", "#5A6B7B", "#C9B79C", "#FFFFFF"],
+    "taboos": [
+      { "type": "detail", "rule": "避免过度暴露与磨脚新鞋", "weight": 8, "source": "场景库 3.2" }
+    ],
+    "questions": [],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "wedding_guest",
+    "name": "婚礼（宾客）",
+    "category": "formal",
+    "formality": 4,
+    "description": "喜庆得体的裙装 / 西装，不抢新人风头。",
+    "sourceRef": "场景库 3.2",
+    "sort": 4,
+    "requiredItems": ["得体裙装或西装"],
+    "forbiddenItems": ["全白", "全黑", "过于暴露"],
+    "palette": ["#C9B79C", "#8B1E3F", "#2B2B2B", "#FFFFFF"],
+    "taboos": [
+      { "type": "color", "rule": "避免全白、全黑", "weight": 15, "source": "场景库 3.2" },
+      { "type": "detail", "rule": "避免过于暴露", "weight": 10, "source": "场景库 3.2" }
+    ],
+    "questions": [
+      { "key": "role", "text": "身份", "options": ["普通宾客", "伴娘/伴郎", "致辞嘉宾"] }
+    ],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "graduation_defense",
+    "name": "毕业答辩",
+    "category": "formal",
+    "formality": 3,
+    "description": "衬衫 + 西裤 / 及膝裙，整洁得体。",
+    "sourceRef": "场景库 3.2",
+    "sort": 5,
+    "requiredItems": ["衬衫", "西裤或及膝裙"],
+    "forbiddenItems": ["拖鞋", "短裤", "过度休闲"],
+    "palette": ["#FFFFFF", "#2B2B2B", "#3B4A5A", "#C9B79C"],
+    "taboos": [
+      { "type": "item", "rule": "避免拖鞋短裤与过度休闲", "weight": 12, "source": "场景库 3.2" }
+    ],
+    "questions": [],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "first_date",
+    "name": "初次约会",
+    "category": "social",
+    "formality": 2,
+    "description": "干净、有记忆点但不压迫。",
+    "sourceRef": "场景库 3.2",
+    "sort": 6,
+    "requiredItems": ["干净上衣", "有记忆点单品"],
+    "forbiddenItems": ["过度隆重", "浓香水"],
+    "palette": ["#FFFFFF", "#C9B79C", "#5A6B7B", "#8B1E3F"],
+    "taboos": [
+      { "type": "detail", "rule": "避免过度隆重与浓香水", "weight": 8, "source": "场景库 3.2" }
+    ],
+    "questions": [
+      { "key": "venue", "text": "约会地点", "options": ["餐厅", "咖啡/看展", "户外"] }
+    ],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "friends_gathering",
+    "name": "朋友聚会",
+    "category": "social",
+    "formality": 2,
+    "description": "舒适、有风格。",
+    "sourceRef": "场景库 3.2",
+    "sort": 7,
+    "requiredItems": ["舒适有风格单品"],
+    "forbiddenItems": ["过度正式"],
+    "palette": ["#2B2B2B", "#C9B79C", "#5A6B7B", "#FFFFFF"],
+    "taboos": [
+      { "type": "detail", "rule": "避免过度正式", "weight": 6, "source": "场景库 3.2" }
+    ],
+    "questions": [],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "class_library",
+    "name": "上课 / 图书馆",
+    "category": "life",
+    "formality": 1,
+    "description": "舒适、安静色。",
+    "sourceRef": "场景库 3.2",
+    "sort": 8,
+    "requiredItems": ["舒适上衣", "长裤"],
+    "forbiddenItems": ["拖鞋"],
+    "palette": ["#5A6B7B", "#C9B79C", "#2B2B2B", "#FFFFFF"],
+    "taboos": [
+      { "type": "item", "rule": "部分校园禁拖鞋", "weight": 6, "source": "场景库 3.2" }
+    ],
+    "questions": [],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "travel_citywalk",
+    "name": "旅行 / 城市漫步",
+    "category": "life",
+    "formality": 2,
+    "description": "好走鞋 + 可叠穿。",
+    "sourceRef": "场景库 3.2",
+    "sort": 9,
+    "requiredItems": ["好走鞋", "可叠穿单品"],
+    "forbiddenItems": ["高跟鞋", "过多配饰"],
+    "palette": ["#C9B79C", "#5A6B7B", "#2B2B2B", "#FFFFFF"],
+    "taboos": [
+      { "type": "item", "rule": "避免高跟鞋与过多配饰", "weight": 8, "source": "场景库 3.2" }
+    ],
+    "questions": [],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  },
+  {
+    "code": "spring_festival",
+    "name": "春节拜年",
+    "category": "festival",
+    "formality": 2,
+    "description": "喜庆但不俗气。",
+    "sourceRef": "场景库 3.2",
+    "sort": 10,
+    "requiredItems": ["喜庆色单品"],
+    "forbiddenItems": ["全黑", "破洞元素"],
+    "palette": ["#B22222", "#C9B79C", "#FFFFFF", "#2B2B2B"],
+    "taboos": [
+      { "type": "color", "rule": "避免全黑", "weight": 10, "source": "场景库 3.2" },
+      { "type": "detail", "rule": "避免破洞元素", "weight": 8, "source": "场景库 3.2" }
+    ],
+    "questions": [],
+    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+  }
+]

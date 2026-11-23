@@ -1,0 +1,91 @@
+page {
+  --canvas: #f5f2eb;
+  --surface: #fffdf8;
+  --raised: #efebe2;
+  --ink: #202a23;
+  --secondary: #4d554d;
+  --muted: #62695f;
+  --brand: #274b3d;
+  --brand-soft: #e6eee6;
+  --accent: #80654e;
+  --line: #e1ded3;
+  --line-strong: #afbdae;
+  --danger: #8c3e29;
+  --danger-soft: #fff1ed;
+  --display-font: "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", SimSun, Georgia, serif;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --motion-fast: 140ms;
+  --motion-enter-duration: 360ms;
+  --motion-stagger: 44ms;
+  --motion-press-scale: .97;
+  --radius: 16px;
+  --radius-sm: 8px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --control-height: 48px;
+  min-height: 100%;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+/* #ifdef H5 */
+* { box-sizing: border-box; }
+/* #endif */
+/* #ifndef H5 */
+page, view, text, button, input, image, label, scroll-view { box-sizing: border-box; }
+/* #endif */
+button, uni-button { margin: 0; border: 0; padding: 0; font-family: inherit; font-weight: 500; letter-spacing: 0; cursor: pointer; transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+button::after, uni-button::after, .screen uni-button::after { border: 0; }
+.screen uni-button { margin-left: 0; margin-right: 0; }
+button[disabled], uni-button[disabled] { cursor: default; opacity: .55; }
+button:focus-visible, uni-button:focus-visible, input:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+button:active:not([disabled]), uni-button:active:not([disabled]) { opacity: .95; }
+.screen .motion-pressed { opacity: .95; transform: scale(var(--motion-press-scale)); }
+.motion-selection { transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+.icon-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+input { font-family: inherit; color: var(--ink); }
+.screen { width: 100%; max-width: 1280px; margin-left: auto; margin-right: auto; min-height: calc(100vh - 50px); padding: 32px 32px calc(40px + env(safe-area-inset-bottom)); }
+.screen .editorial-heading { padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--line); animation: motion-enter var(--motion-enter-duration) var(--ease-out) both; }
+.screen .editorial-title { display: block; font-family: var(--display-font); font-size: 44px; line-height: 1.2; font-weight: 500; }
+.editorial-deck { display: block; margin-top: 8px; color: var(--secondary); font-size: 14px; }
+.editorial-enter { animation: motion-enter var(--motion-enter-duration) var(--ease-out) backwards; }
+.editorial-interactive { transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+@keyframes motion-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .screen .editorial-interactive:hover { border-color: var(--line-strong); background-color: var(--raised); }
+}
+/* #ifdef H5 */
+uni-tabbar .uni-tabbar { justify-content: center; }
+uni-tabbar .uni-tabbar__item { flex: 0 1 144px; }
+uni-tabbar .uni-tabbar-border { background-color: #e1ded3 !important; }
+/* #endif */
+button, input, text, view { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 600px) {
+  .screen { padding-left: 16px; padding-right: 16px; }
+  .screen .editorial-title { font-size: 32px; }
+}
+@media (max-width: 359px) {
+  .screen { padding-left: 16px; padding-right: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* #ifdef H5 */
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  /* #endif */
+  /* #ifndef H5 */
+  page, view, text, button, input, image, label, scroll-view,
+  view::before, view::after, button::before, button::after {
+    animation-duration: .01ms !important; transition-duration: .01ms !important;
+  }
+  /* #endif */
+}
