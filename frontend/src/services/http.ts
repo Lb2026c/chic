@@ -1,4 +1,6 @@
 import type { Envelope } from "../types/api";
+import { clearImageCache } from "./imageCache";
+import { clearOfflineCache, offlineState, readCache, writeCache } from "./offline";
 
 const API_BASE = (import.meta.env?.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") || "";
 const CLIENT_ORIGIN = import.meta.env?.VITE_CLIENT_ORIGIN || "http://localhost:5173";
@@ -12,17 +14,32 @@ export class ApiError extends Error {
     super(message); this.name = "ApiError";
   }
 }
-export type RequestOptions = { method?: string; data?: unknown; headers?: Record<string, string>; timeout?: number };
+// cache：读请求成功后存一份，连不上服务时用它兜底（只对 GET 生效）
+export type RequestOptions = { method?: string; data?: unknown; headers?: Record<string, string>; timeout?: number; cache?: boolean };
+const TOKEN_KEY = "chic.session.token";
+// 微信登录得到的令牌；小程序里的 Cookie 靠自己维护，真机上不如令牌稳
+export function getToken(): string { const value = uni.getStorageSync(TOKEN_KEY); return typeof value === "string" ? value : ""; }
+export function setToken(token: string) { uni.setStorageSync(TOKEN_KEY, token); }
+export function clearToken() { uni.removeStorageSync(TOKEN_KEY); }
 export function isWebPlatform() { return isH5; }
 export function businessUrl(path: string) { return `${API_BASE}/api/v1${path}`; }
 export function assetUrl(path: string) { return `${API_BASE}${path}`; }
 export function clientHeaders(): Record<string, string> {
   if (isH5) return {};
   const cookies = uni.getStorageSync("chic.session.cookies") as string | undefined;
-  return { Origin: CLIENT_ORIGIN, ...(cookies ? { Cookie: cookies } : {}) };
+  const token = getToken();
+  return { Origin: CLIENT_ORIGIN, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(cookies ? { Cookie: cookies } : {}) };
+}
+// 是否有可能已登录。小程序/App 的会话 Cookie 存在本地，没有就必然是未登录，不必发请求；
+// H5 的会话 Cookie 是 HttpOnly，读不到，只能请求后判断。
+export function hasStoredSession(): boolean {
+  if (isH5) return true;
+  return Boolean(uni.getStorageSync("chic.session.cookies") || getToken());
 }
 export function clearCookies() {
-  if (!isH5) uni.removeStorageSync("chic.session.cookies");
+  clearImageCache();
+  clearOfflineCache();
+  if (!isH5) { uni.removeStorageSync("chic.session.cookies"); clearToken(); }
 }
 
 function saveCookies(result: UniApp.RequestSuccessCallbackResult) {
@@ -96,9 +113,20 @@ export async function requestRaw<T>(url: string, options: RequestOptions = {}): 
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const body = await requestRaw<Envelope<T>>(businessUrl(path), options);
-  if (!body || body.code !== 0) throw new ApiError(body?.message || "服务返回格式错误", 200, body?.code, body?.traceId);
-  return body.data;
+  const cacheable = options.cache === true && (options.method ?? "GET") === "GET";
+  try {
+    const body = await requestRaw<Envelope<T>>(businessUrl(path), options);
+    if (!body || body.code !== 0) throw new ApiError(body?.message || "服务返回格式错误", 200, body?.code, body?.traceId);
+    if (cacheable) { writeCache(path, body.data); offlineState.value = false; }
+    return body.data;
+  } catch (error) {
+    // status 0 才是「连不上服务」；服务器明确返回的错误（401、404……）不能用旧数据糊弄过去
+    if (cacheable && error instanceof ApiError && error.status === 0) {
+      const saved = readCache<T>(path);
+      if (saved !== undefined) { offlineState.value = true; return saved; }
+    }
+    throw error;
+  }
 }
 export const authRequest = <T>(path: string, options: RequestOptions = {}) => requestRaw<T>(`${API_BASE}/api/auth${path}`, options);
 export const guestRequest = <T>() => requestRaw<T>(businessUrl("/auth/guest"), { method: "POST" });

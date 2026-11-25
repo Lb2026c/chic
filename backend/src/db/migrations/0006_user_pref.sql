@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS user_pref (
+  user_id TEXT PRIMARY KEY NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  scenes TEXT NOT NULL DEFAULT '[]',
+  styles TEXT NOT NULL DEFAULT '[]',
+  avoid_colors TEXT NOT NULL DEFAULT '[]',
+  updated_at INTEGER NOT NULL
+);

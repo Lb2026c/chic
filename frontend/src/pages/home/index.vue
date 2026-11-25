@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { onHide, onShow } from "@dcloudio/uni-app";
+import { onHide, onPullDownRefresh, onShow } from "@dcloudio/uni-app";
 import { computed, ref, watch } from "vue";
-import type { ClothingItem, Outfit, Weather } from "../../types/api";
+import type { ClothingItem, Weather } from "../../types/api";
 import { getForecast } from "../../services/weather";
 import { listItems } from "../../services/wardrobe";
 import { listOutfits } from "../../services/outfits";
 import { useSessionStore } from "../../stores/session";
+import ColorDot from "../../components/ColorDot.vue";
 import PrivateImage from "../../components/PrivateImage.vue";
+import Reveal from "../../components/Reveal.vue";
 import UiIcon from "../../components/UiIcon.vue";
-import { go, switchTab } from "../../utils/navigation";
+import { swatchOf } from "../../utils/color";
+import { useCountUp } from "../../utils/countUp";
+import { banners, type Banner } from "../../utils/banners";
+import { go, switchTab, toast } from "../../utils/navigation";
+import { openSegment } from "../../utils/segment";
+import { chooseAddMethod } from "../../utils/addItem";
+import { listPlans, pendingFeel, setFeel, type Plan, type WearLog } from "../../services/activity";
 
 const session = useSessionStore();
 const weather = ref<Weather | null>(null);
@@ -18,17 +26,13 @@ const inventoryLoading = ref(false);
 const inventoryError = ref("");
 const clothingTotal = ref<number | null>(null);
 const outfitTotal = ref<number | null>(null);
+const clothingShown = useCountUp(clothingTotal);
+const outfitShown = useCountUp(outfitTotal);
 const items = ref<ClothingItem[]>([]);
-const outfits = ref<Outfit[]>([]);
 const today = new Date();
-const weekdays = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
-const dateLabel = `${today.getMonth() + 1}月${today.getDate()}日 · ${weekdays[today.getDay()]}`;
+const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const dateText = `${today.getMonth() + 1}月${today.getDate()}日 · ${weekdays[today.getDay()]}`;
 const categories: Record<string, string> = { top: "上装", bottom: "下装", dress: "连衣裙", outerwear: "外套", shoes: "鞋", bag: "包", accessory: "配饰" };
-const commonScenes = [
-  { icon: "commute", label: "日常通勤", detail: "每天都能穿的组合", path: "pages/recommendations/index?code=daily_commute" },
-  { icon: "work", label: "工作面试", detail: "见客户、面试与会议", path: "pages/scenes/index?category=work" },
-  { icon: "social", label: "约会聚会", detail: "和重要的人见面", path: "pages/scenes/index?category=social" },
-] as const;
 const headerStyle = ref<Record<string, string>>({});
 // #ifdef MP-WEIXIN
 const capsule = uni.getMenuButtonBoundingClientRect();
@@ -39,17 +43,56 @@ if (capsule.height > 0) {
   };
 }
 // #endif
+const bannerIndex = ref(0);
+function onBannerChange(event: { detail: { current: number } }) { bannerIndex.value = event.detail.current; }
+function openSlide(slide: Banner) { if (slide.path) go(slide.path); }
+function localDate(offset = 0): string {
+  const value = new Date(Date.now() + offset * 86_400_000);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+}
+// 昨天穿的那套还没告诉我冷热 / 今明两天的日程
+const feelLog = ref<WearLog | null>(null);
+const nextPlan = ref<Plan | null>(null);
+const feelWhen = computed(() => feelLog.value?.wearDate === localDate(0) ? "今天" : feelLog.value?.wearDate === localDate(-1) ? "昨天" : "前几天");
+const planWhen = computed(() => nextPlan.value?.planDate === localDate(0) ? "今天" : "明天");
+async function loadActivity() {
+  if (!session.user) { feelLog.value = null; nextPlan.value = null; return; }
+  try { feelLog.value = await pendingFeel(); } catch { feelLog.value = null; }
+  try { nextPlan.value = (await listPlans(localDate(0), localDate(1)))[0] ?? null; } catch { nextPlan.value = null; }
+}
+async function answerFeel(value: -1 | 0 | 1) {
+  const log = feelLog.value;
+  if (!log) return;
+  feelLog.value = null;
+  try { await setFeel(log.id, value); toast("记下了，慢慢就会懂你的冷热"); }
+  catch { toast("没记上，请稍后再试"); }
+}
+function openPlan() {
+  const plan = nextPlan.value;
+  if (plan) go(plan.sceneCode ? `pages/recommendations/index?code=${encodeURIComponent(plan.sceneCode)}` : "pages/scenes/index");
+}
 const savedDraft = ref<{ code: string; at: number } | null>(null);
 let generation = 0;
 let visible = false;
-const forecastTitle = computed(() => {
-  if (weather.value?.tempMin != null && weather.value.tempMax != null) {
-    return `${weather.value.tempMin}–${weather.value.tempMax} °C`;
-  }
-  return loading.value ? "读取天气中" : "预报暂不可用";
+const forecastFigure = computed(() => {
+  const w = weather.value;
+  if (w?.tempMin != null && w.tempMax != null) return `${w.tempMin}–${w.tempMax}°`;
+  return loading.value ? "…" : "—";
+});
+const forecastNote = computed(() => {
+  const w = weather.value;
+  if (w?.source === "stale") return "旧预报，请核对";
+  if (w?.tempMin != null) return [w.city, w.text].filter(Boolean).join(" · ");
+  if (loading.value) return "读取中";
+  return weatherError.value ? "读取失败" : "暂无预报";
+});
+const forecastAdvice = computed(() => {
+  const w = weather.value;
+  if (w?.band?.layers) return w.band.layers;
+  return w?.tempMin == null && !loading.value ? "选搭配时可手填温度" : "";
 });
 watch(() => session.user?.id, () => {
-  generation++; items.value = []; outfits.value = []; clothingTotal.value = null; outfitTotal.value = null; inventoryError.value = ""; inventoryLoading.value = false;
+  generation++; feelLog.value = null; nextPlan.value = null; items.value = []; clothingTotal.value = null; outfitTotal.value = null; inventoryError.value = ""; inventoryLoading.value = false;
   if (visible && session.user) void loadInventory();
 });
 onShow(() => {
@@ -59,9 +102,10 @@ onShow(() => {
   void refresh();
 });
 onHide(() => { visible = false; });
+onPullDownRefresh(async () => { try { await refresh(); } finally { uni.stopPullDownRefresh(); } });
 async function refresh() {
   await session.restore();
-  await Promise.all([loadWeather(), loadInventory()]);
+  await Promise.all([loadWeather(), loadInventory(), loadActivity()]);
 }
 async function loadWeather() {
   if (loading.value) return;
@@ -75,9 +119,9 @@ async function loadInventory() {
   const request = generation;
   inventoryLoading.value = true; inventoryError.value = "";
   try {
-    const [wardrobe, saved] = await Promise.all([listItems(1, 4), listOutfits(1, 3)]);
+    const [wardrobe, saved] = await Promise.all([listItems(1, 6), listOutfits(1, 1)]);
     if (request !== generation) return;
-    items.value = wardrobe.items; outfits.value = saved.items; clothingTotal.value = wardrobe.total; outfitTotal.value = saved.total;
+    items.value = wardrobe.items; clothingTotal.value = wardrobe.total; outfitTotal.value = saved.total;
   } catch { if (request === generation) inventoryError.value = "衣橱读取失败，请重试"; }
   finally { if (request === generation) inventoryLoading.value = false; }
 }
@@ -85,246 +129,256 @@ function resume() {
   if (savedDraft.value) go(`pages/recommendations/index?code=${encodeURIComponent(savedDraft.value.code)}`);
 }
 function openAccount() { switchTab("pages/account/index"); }
-function addItem() { if (session.user) go("pages/wardrobe/edit"); else openAccount(); }
+function addItem() { if (session.user) chooseAddMethod(); else openAccount(); }
 </script>
 
 <template>
   <view class="screen dashboard">
-    <view class="masthead" :style="headerStyle">
-      <view class="masthead-brand">
-        <text class="app-name">穿对</text>
-        <text class="masthead-date">{{ dateLabel }}</text>
-      </view>
+    <view class="masthead rise" :style="headerStyle">
+      <text class="app-name">{{ dateText }}</text>
       <button class="profile" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openAccount">
         <UiIcon name="account" />
         {{ session.user?.isAnonymous ? '游客账号' : session.user ? '我的账号' : '登录' }}
       </button>
     </view>
 
-    <view class="cover">
-      <view class="cover-copy">
-        <text class="cover-kicker">今日穿搭</text>
-        <view class="cover-title" role="heading" aria-level="1">
-          <text>今天出门，</text>
-          <text>穿什么？</text>
-        </view>
-        <text class="cover-description">根据天气、场合和衣橱里的单品，找到适合今天的搭配。</text>
-        <text class="cover-mobile-description">按天气和场合找搭配</text>
-      </view>
-      <view class="cover-image" aria-hidden="true">
-        <image class="cover-photo" src="/static/editorial/cover.jpg" mode="aspectFill" />
-      </view>
-      <view class="cover-actions">
-        <button class="main-action" role="button" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="go('pages/scenes/index')">
-          <UiIcon name="scenes" />按场合选搭配
-        </button>
-        <button class="add-action" role="button" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="addItem">
-          <UiIcon name="plus-light" />添加衣物
-        </button>
+    <view class="banner">
+      <swiper class="banner-swiper" circular :autoplay="banners.length > 1" :interval="5000" :duration="500" @change="onBannerChange">
+        <swiper-item v-for="slide in banners" :key="slide.id">
+          <view class="slide" :class="{ 'slide-hero': slide.kind === 'hero' }" @tap="openSlide(slide)">
+            <image class="slide-image" :src="slide.image" mode="aspectFill" :aria-label="slide.alt" />
+            <view v-if="slide.kind === 'hero'" class="hero-copy">
+                            <view class="hero-title" role="heading" aria-level="1">
+                <text class="rise" style="animation-delay: 300ms">今天出门，</text>
+                <text class="rise" style="animation-delay: 400ms">穿什么？</text>
+              </view>
+              <text class="hero-description rise" style="animation-delay: 500ms">不用先录衣橱，选个场合就知道大体怎么穿；有衣服会优先用你的。</text>
+            </view>
+            <text v-else class="ad-mark">广告</text>
+          </view>
+        </swiper-item>
+      </swiper>
+      <view v-if="banners.length > 1" class="dots" aria-hidden="true">
+        <view v-for="(slide, index) in banners" :key="slide.id" class="dot" :class="{ on: index === bannerIndex }" />
       </view>
     </view>
+    <view class="hero-actions rise" style="animation-delay: 520ms">
+      <button class="main-action" role="button" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="go('pages/guide/index')">
+        <text>今天穿什么</text><UiIcon name="arrow-light" />
+      </button>
+      <button class="add-action" role="button" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="addItem">
+        <UiIcon name="plus" /><text>添加衣物</text>
+      </button>
+    </view>
 
-    <view class="dashboard-row">
-      <view class="weather-panel">
-        <view class="panel-heading">
-          <view class="panel-label"><UiIcon name="weather" /><text>明日天气</text></view>
-          <button class="subtle-button refresh-button" role="button" :aria-label="loading ? '正在刷新天气' : '刷新天气'" :disabled="loading" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="loadWeather">
-            <UiIcon name="refresh" />
+    <view v-if="feelLog" class="feel rise">
+      <text class="feel-q">{{ feelWhen }}穿的那套，感觉怎么样？</text>
+      <view class="feel-btns">
+        <button class="fx-chip" @tap="answerFeel(-1)">冷了</button>
+        <button class="fx-chip" @tap="answerFeel(0)">刚好</button>
+        <button class="fx-chip" @tap="answerFeel(1)">热了</button>
+      </view>
+    </view>
+    <view v-if="nextPlan" class="plan-row rise">
+      <view class="plan-copy"><text class="plan-when">{{ planWhen }}</text><text class="plan-title">{{ nextPlan.title }}</text></view>
+      <button class="fx-btn small" @tap="openPlan">选搭配</button>
+    </view>
+
+    <Reveal>
+      <view class="today-strip" :class="{ 'is-guest': !session.user }">
+        <view class="strip-cell">
+          <view class="strip-label">
+            <view class="strip-label-main"><UiIcon name="weather" /><text>明日天气</text></view>
+            <button class="refresh-button" role="button" :aria-label="loading ? '正在刷新天气' : '刷新天气'" :disabled="loading" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="loadWeather">
+              <UiIcon name="refresh" :class="{ spinning: loading }" />
+            </button>
+          </view>
+          <text class="strip-figure figure-weather" aria-live="polite">{{ forecastFigure }}</text>
+          <text class="strip-note">{{ forecastNote }}</text>
+          <text v-if="forecastAdvice" class="strip-note">{{ forecastAdvice }}</text>
+        </view>
+        <view v-if="!session.user" class="strip-cell">
+          <view class="strip-label"><view class="strip-label-main"><UiIcon name="wardrobe" /><text>我的衣橱</text></view></view>
+          <text class="strip-title">收录常穿的衣物</text>
+          <text class="strip-note">保存衣物和搭配</text>
+          <button class="subtle-button entry-button" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openAccount">登录 / 游客 <UiIcon name="arrow" /></button>
+        </view>
+        <template v-else>
+          <button class="strip-cell count-cell" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="switchTab('pages/wardrobe/index')">
+            <view class="strip-label"><view class="strip-label-main"><UiIcon name="wardrobe" /><text>衣橱</text></view></view>
+            <text class="strip-figure">{{ clothingShown ?? '—' }}</text>
+            <text class="strip-note">件衣物</text>
           </button>
-        </view>
-        <text v-if="weather?.city" class="forecast-city">{{ weather.city }}</text>
-        <view class="forecast" aria-live="polite">
-          <text class="forecast-title">{{ forecastTitle }}</text>
-          <text v-if="weather?.text" class="forecast-condition">{{ weather.text }}</text>
-          <text v-if="weather?.source === 'stale'" class="forecast-condition">旧预报，请核对</text>
-        </view>
-        <text class="panel-description">{{ weatherError || weather?.band?.layers || (loading ? '正在查询明日预报' : '可在搭配页手动选择温度') }}</text>
+          <button class="strip-cell count-cell" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="switchTab('pages/outfits/index')">
+            <view class="strip-label"><view class="strip-label-main"><UiIcon name="outfits" /><text>搭配</text></view></view>
+            <text class="strip-figure">{{ outfitShown ?? '—' }}</text>
+            <text class="strip-note">套搭配</text>
+          </button>
+        </template>
       </view>
-
-      <view v-if="!session.user" class="entry-panel">
-        <view class="panel-label"><UiIcon name="wardrobe" /><text>我的衣橱</text></view>
-        <text class="entry-title">收录常穿的衣物</text>
-        <text class="panel-description">保存衣物和搭配</text>
-        <button class="subtle-button entry-button" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openAccount">登录 / 游客 <UiIcon name="arrow" /></button>
-      </view>
-      <view v-else class="entry-panel">
-        <view class="panel-label"><UiIcon name="wardrobe" /><text>我的衣橱</text></view>
-        <view class="counts">
-          <button class="count-button" @tap="switchTab('pages/wardrobe/index')"><text class="count-number">{{ clothingTotal ?? '—' }}</text><text>件衣物</text></button>
-          <button class="count-button" @tap="switchTab('pages/outfits/index')"><text class="count-number">{{ outfitTotal ?? '—' }}</text><text>套搭配</text></button>
-        </view>
-        <view v-if="session.user.isAnonymous" class="guest-note">
-          <text>衣橱仅绑定当前游客会话</text>
-          <button class="subtle-button" @tap="openAccount">注册保留</button>
-        </view>
-      </view>
+    </Reveal>
+    <view v-if="session.user?.isAnonymous" class="guest-note">
+      <text>衣橱仅绑定当前游客会话</text>
+      <button class="subtle-button" @tap="openAccount">注册保留</button>
     </view>
 
-    <button v-if="savedDraft" class="continue" @tap="resume"><text>继续上次的场合选择</text><UiIcon name="arrow" /></button>
+    <button v-if="savedDraft" class="continue" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="resume"><text>继续上次的场合选择</text><UiIcon name="arrow" /></button>
+
+    <view v-if="session.user" class="tools">
+      <button class="tool" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openSegment('outfits', 'packing')"><text class="tool-name">出行清单</text><text class="tool-desc">按天数和天气挑衣服</text></button>
+      <button class="tool" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openSegment('wardrobe', 'check')"><text class="tool-name">买前参考</text><text class="tool-desc">买之前先查一下</text></button>
+      <button class="tool" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openSegment('wardrobe', 'health')"><text class="tool-name">体检和补衣建议</text><text class="tool-desc">缺什么、再添哪三件</text></button>
+      <button class="tool" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openSegment('wardrobe', 'season')"><text class="tool-name">换季整理</text><text class="tool-desc">该收起或拿出的衣服</text></button>
+      <button class="tool" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="go('pages/wardrobe/starter')"><text class="tool-name">勾选建衣橱</text><text class="tool-desc">不用拍照，点一下就算有</text></button>
+      <button class="tool" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="go('pages/wardrobe/batch')"><text class="tool-name">批量添加</text><text class="tool-desc">一次选多张照片</text></button>
+    </view>
 
     <view v-if="session.user" class="collection">
       <view v-if="inventoryError" class="error-note" role="alert"><text>{{ inventoryError }}</text><button class="subtle-button" @tap="loadInventory">重试</button></view>
-      <view class="section-header"><text class="section-title" role="heading" aria-level="2">我的衣物</text><button class="subtle-button" @tap="switchTab('pages/wardrobe/index')">查看全部 <UiIcon name="arrow" /></button></view>
-      <view v-if="inventoryLoading && !items.length" class="empty" role="status">正在读取衣物…</view>
-      <view v-else-if="!items.length && !inventoryError" class="empty"><text>还没有衣物</text><button class="subtle-button" @tap="addItem">添加常穿的几件</button></view>
-      <view v-else-if="items.length" class="clothes-grid">
-        <button v-for="item in items" :key="item.id" class="clothing" @tap="go(`pages/wardrobe/edit?id=${item.id}`)">
-          <view class="clothing-image">
-            <PrivateImage v-if="item.imageUrl || item.thumbUrl" :src="item.thumbUrl || item.imageUrl" :alt="item.subCategory || categories[item.category]" />
-            <view v-else class="no-photo">未添加照片</view>
+      <Reveal>
+        <view class="section-header"><text class="section-title" role="heading" aria-level="2">最近添加</text><button class="subtle-button" @tap="switchTab('pages/wardrobe/index')">查看全部 <UiIcon name="arrow" /></button></view>
+        <view v-if="inventoryLoading && !items.length" class="empty" role="status">正在读取衣物…</view>
+        <view v-else-if="!items.length && !inventoryError" class="empty"><text>还没有衣物</text><button class="subtle-button" @tap="go('pages/wardrobe/starter')">勾选常见单品，30 秒建好</button></view>
+        <scroll-view v-else-if="items.length" class="rail" scroll-x enable-flex :show-scrollbar="false">
+          <view class="rail-track">
+            <button v-for="item in items" :key="item.id" class="clothing" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="go(`pages/wardrobe/edit?id=${item.id}`)">
+              <view class="clothing-image">
+                <PrivateImage thumb v-if="item.imageUrl || item.thumbUrl" :src="item.thumbUrl || item.imageUrl" :alt="item.subCategory || categories[item.category]" />
+                <view v-else class="no-photo">未添加照片</view>
+              </view>
+              <view class="clothing-copy">
+                <text class="clothing-name">{{ item.subCategory || categories[item.category] }}</text>
+                <view class="clothing-meta"><ColorDot :color="swatchOf(item)" /><text>{{ [categories[item.category], item.colorName].filter(Boolean).join(' · ') }}</text></view>
+              </view>
+            </button>
           </view>
-          <view class="clothing-copy">
-            <text class="clothing-name">{{ item.subCategory || categories[item.category] }}</text>
-            <text class="clothing-meta">{{ [categories[item.category], item.colorName].filter(Boolean).join(' · ') }}</text>
-          </view>
-        </button>
-      </view>
-      <view class="section-header"><text class="section-title" role="heading" aria-level="2">已保存搭配</text><button class="subtle-button" @tap="switchTab('pages/outfits/index')">查看全部 <UiIcon name="arrow" /></button></view>
-      <view v-if="inventoryLoading && !outfits.length" class="empty" role="status">正在读取搭配…</view>
-      <view v-else-if="!outfits.length && !inventoryError" class="empty"><text>还没有保存搭配</text><button class="subtle-button" @tap="switchTab('pages/outfits/index')">从衣橱里选几件</button></view>
-      <view v-else-if="outfits.length" class="saved-list">
-        <button v-for="outfit in outfits" :key="outfit.id" class="saved-row" @tap="switchTab('pages/outfits/index')">
-          <view><text class="saved-name">{{ outfit.name || '未命名搭配' }}</text><text class="saved-meta">{{ outfit.itemIds?.length || 0 }} 件单品 · 私密</text></view>
-          <UiIcon name="arrow" />
-        </button>
-      </view>
-    </view>
-
-    <view class="common-section">
-      <view class="section-header"><text class="section-title" role="heading" aria-level="2">常用场合</text><button class="subtle-button" @tap="go('pages/scenes/index')">全部场合 <UiIcon name="arrow" /></button></view>
-      <view class="common-links">
-        <button v-for="scene in commonScenes" :key="scene.path" class="scene-link" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="go(scene.path)">
-          <view class="scene-icon"><UiIcon :name="scene.icon" /></view>
-          <view class="scene-copy"><text class="scene-title">{{ scene.label }}</text><text class="scene-detail">{{ scene.detail }}</text></view>
-          <UiIcon name="arrow" />
-        </button>
-      </view>
+        </scroll-view>
+      </Reveal>
     </view>
   </view>
 </template>
 
 <style scoped>
 .dashboard { padding-top:16px; }
-.masthead { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; column-gap:12px; margin-bottom:20px; }
-.masthead-brand { display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
-.app-name { font-family:var(--display-font); font-size:32px; font-weight:600; line-height:1.25; }
-.masthead-date { font-size:13px; color:var(--muted); }
-.profile,.subtle-button { display:inline-flex; justify-content:center; align-items:center; gap:8px; width:auto; min-height:44px; padding:0 12px; border-radius:var(--radius-sm); background:transparent; color:var(--brand); font-size:14px; line-height:20px; }
-.profile { flex-shrink:0; white-space:nowrap; --icon-size:18px; margin:0; padding:0 16px; border:1px solid var(--line); background:var(--surface); }
-.cover { display:grid; grid-template-columns:minmax(0, 46fr) minmax(0, 54fr); grid-template-areas:". photo" "copy photo" "actions photo" ". photo"; grid-template-rows:1fr auto auto 1fr; min-height:444px; overflow:hidden; border-radius:20px; background:#202e27; color:#fbf5e9; }
-.cover-copy { grid-area:copy; min-width:0; padding:24px var(--cover-inset, 48px) 0; }
-.cover-kicker { display:flex; align-items:center; gap:12px; font-size:13px; color:#d9c9ad; }
-.cover-kicker::before { content:""; width:24px; height:1px; background:currentColor; }
-.cover-title { font-family:var(--display-font); font-size:clamp(44px, 6vw, 76px); font-weight:500; line-height:1.12; margin-top:20px; }
-.cover-title text { display:block; animation:motion-enter var(--motion-enter-duration) var(--ease-out) both; }
-.cover-title text + text { animation-delay:var(--motion-stagger); }
-.cover-description { display:block; max-width:320px; margin-top:20px; font-size:15px; line-height:1.8; color:#dddcd0; animation:motion-enter var(--motion-enter-duration) var(--ease-out) calc(2 * var(--motion-stagger)) both; }
-.cover-mobile-description { display:none; }
-.cover-actions { grid-area:actions; display:flex; flex-wrap:wrap; gap:8px; padding:24px var(--cover-inset, 48px); animation:motion-enter var(--motion-enter-duration) var(--ease-out) calc(3 * var(--motion-stagger)) both; }
-.main-action,.add-action { display:inline-flex; align-items:center; justify-content:center; gap:8px; width:auto; min-height:48px; padding:0 16px; border-radius:var(--radius-sm); border:1px solid transparent; font-size:14px; line-height:20px; white-space:nowrap; }
-.main-action { background:#f4e8d3; color:#202e27; }
-.add-action { border-color:#667268; background:transparent; color:#fbf5e9; }
-.cover button:focus-visible { outline-color:#f4e8d3; }
-.cover-image { grid-area:photo; position:relative; overflow:hidden; min-width:0; background:#a18a71; }
-.cover-photo { display:block; position:absolute; inset:0; width:100%; height:100%; animation:cover-photo-in 440ms var(--ease-out) var(--motion-stagger) both; }
-.dashboard-row { display:grid; grid-template-columns:minmax(0, 46fr) minmax(0, 54fr); gap:16px; margin-top:16px; }
-.weather-panel,.entry-panel { min-width:0; padding:16px 20px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); animation:motion-enter var(--motion-enter-duration) var(--ease-out) calc(3 * var(--motion-stagger)) both; }
-.entry-panel { animation-delay:calc(4 * var(--motion-stagger)); }
-.panel-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:28px; }
-.panel-label { display:flex; align-items:center; gap:4px; min-height:28px; font-size:13px; font-weight:500; line-height:20px; color:var(--brand); --icon-size:18px; }
-.refresh-button { width:44px; margin:-8px -8px -8px 0; padding:0; }
-.forecast-city { display:block; margin-top:4px; color:var(--muted); font-size:12px; line-height:16px; }
-.forecast { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin-top:8px; }
-.forecast-title,.entry-title { font-family:var(--display-font); font-size:26px; line-height:1.3; font-weight:500; }
-.forecast-condition { font-size:13px; color:var(--muted); }
-.entry-title { display:block; margin-top:12px; }
-.panel-description { display:block; margin-top:8px; color:var(--secondary); font-size:14px; }
-.entry-button { margin:4px 0 -8px -12px; gap:4px; --icon-size:16px; }
-.counts { display:flex; margin-top:8px; }
-.count-button { display:flex; flex-direction:column; align-items:flex-start; width:auto; flex:1; color:var(--secondary); background:transparent; border-radius:var(--radius-sm); font-size:13px; line-height:20px; }
-.count-button + .count-button { padding-left:24px; border-left:1px solid var(--line); border-radius:0; }
-.count-number { font-family:var(--display-font); font-size:32px; color:var(--brand); line-height:1.25; }
+.masthead { display:flex; align-items:center; justify-content:space-between; column-gap:12px; margin-bottom:16px; }
+.app-name { font-size:15px; font-weight:500; line-height:24px; color:var(--secondary); letter-spacing:.02em; font-variant-numeric:tabular-nums; }
+.profile,.subtle-button { display:inline-flex; justify-content:center; align-items:center; gap:8px; width:auto; min-height:44px; padding:0 12px; border-radius:var(--radius-sm); background:transparent; color:var(--ink); font-size:14px; line-height:20px; }
+.profile { flex-shrink:0; white-space:nowrap; --icon-size:18px; margin:0; padding:0 8px; border:0; color:var(--secondary); }
+.subtle-button { color:var(--secondary); --icon-size:14px; }
+
+/* 封面：照片缓慢漂移，字压在图里留空的那面墙上。以后加广告，在 utils/banners.ts 里加一项 */
+.banner { position:relative; height:280px; overflow:hidden; border-radius:var(--radius); background:var(--raised); }
+.banner-swiper { width:100%; height:100%; }
+.slide { position:relative; width:100%; height:100%; overflow:hidden; }
+.slide-image { display:block; position:absolute; inset:0; width:100%; height:100%; }
+.slide-hero .slide-image { transform-origin:75% 70%; animation:drift 22s ease-in-out infinite alternate; }
+.hero-copy { position:absolute; top:22px; left:20px; right:38%; color:var(--ink); }
+.hero-kicker { display:flex; align-items:center; gap:8px; font-size:12px; line-height:16px; color:var(--secondary); letter-spacing:.04em; }
+.hero-kicker::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--accent); }
+.hero-title { margin-top:10px; font-family:var(--display-font); font-size:30px; line-height:40px; font-weight:500; letter-spacing:.02em; }
+.hero-title text { display:block; white-space:nowrap; }
+.hero-description { display:none; }
+.ad-mark { position:absolute; right:8px; bottom:8px; padding:0 6px; border-radius:4px; background:rgba(21,23,26,.55); color:var(--surface); font-size:11px; line-height:16px; }
+.dots { position:absolute; left:20px; bottom:12px; display:flex; gap:6px; }
+.dot { width:6px; height:6px; border-radius:3px; background:rgba(21,23,26,.28); transition:width 300ms var(--ease-out), background-color 300ms var(--ease-out); }
+.dot.on { width:18px; background:var(--ink); }
+.hero-actions { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:8px; margin-top:12px; }
+.main-action,.add-action { display:inline-flex; align-items:center; justify-content:center; gap:8px; width:100%; min-width:0; min-height:52px; margin:0; padding:0 16px; border:1px solid transparent; border-radius:var(--radius-sm); font-size:15px; line-height:20px; white-space:nowrap; --icon-size:18px; }
+.main-action { background:var(--ink); color:var(--surface); }
+.add-action { border-color:var(--line-strong); background:transparent; color:var(--ink); }
+
+/* 今日条件：只在上下各一条发丝线，格与格之间一条竖线 */
+.today-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:28px; border-top:1px solid var(--ink); border-bottom:1px solid var(--line); }
+.today-strip.is-guest { grid-template-columns:minmax(0,5fr) minmax(0,6fr); }
+.strip-cell { display:flex; flex-direction:column; align-items:flex-start; min-width:0; margin:0; padding:16px 12px 16px 0; border:0; border-radius:0; background:transparent; text-align:left; line-height:normal; color:var(--ink); }
+.strip-cell + .strip-cell { padding-left:16px; border-left:1px solid var(--line); }
+.strip-label { display:flex; align-items:center; justify-content:space-between; gap:4px; width:100%; min-height:28px; }
+.strip-label-main { display:flex; align-items:center; gap:4px; min-width:0; font-size:12px; font-weight:400; line-height:20px; color:var(--muted); --icon-size:16px; }
+.refresh-button { display:flex; align-items:center; justify-content:center; width:44px; min-height:44px; margin:-8px -12px -8px 0; padding:0; border-radius:var(--radius-sm); background:transparent; --icon-size:16px; }
+.spinning { animation:spin 900ms linear infinite; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.strip-figure { display:block; margin-top:4px; font-family:var(--display-font); font-size:32px; line-height:40px; font-weight:500; color:var(--ink); font-variant-numeric:tabular-nums; }
+.figure-weather { color:var(--accent); }
+.strip-title { display:block; margin-top:4px; font-family:var(--display-font); font-size:20px; line-height:32px; font-weight:500; }
+.strip-note { display:block; margin-top:4px; font-size:12px; line-height:16px; color:var(--muted); }
+.entry-button { margin:8px 0 -8px -12px; gap:4px; --icon-size:16px; }
 .guest-note { display:flex; align-items:center; flex-wrap:wrap; gap:0 4px; margin-top:4px; color:var(--muted); font-size:12px; }
-.continue { width:100%; min-height:48px; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; padding:12px 16px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--brand-soft); color:var(--brand); font-size:14px; text-align:left; }
-.collection,.common-section { margin-top:32px; }
-.section-header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:24px 0 12px; }
-.section-title { font-family:var(--display-font); font-size:26px; line-height:1.3; font-weight:500; }
-.error-note { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--danger); font-size:14px; }
-.empty { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 12px; padding:8px 16px; min-height:64px; border:1px solid var(--line); border-radius:var(--radius); color:var(--muted); font-size:14px; background:var(--surface); }
-.clothes-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
-.clothing { min-width:0; width:100%; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; }
-.clothing-image { position:relative; overflow:hidden; aspect-ratio:4 / 5; width:100%; background:var(--raised); }
+.continue { width:100%; min-height:48px; display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; padding:12px 16px; border:0; border-radius:var(--radius-sm); background:var(--brand-soft); color:var(--ink); font-size:14px; text-align:left; --icon-size:16px; }
+
+/* 昨天穿着的反馈、今明日程：一行就够，不抢首页的位置 */
+.feel { margin-top:20px; padding:16px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.feel-q { display:block; font-size:15px; line-height:22px; font-weight:500; }
+.feel-btns { display:flex; gap:8px; margin-top:12px; }
+.plan-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:20px; padding:12px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.plan-copy { min-width:0; }
+.plan-when { display:block; color:var(--accent); font-size:12px; line-height:18px; letter-spacing:.04em; }
+.plan-title { display:block; font-size:16px; line-height:24px; font-weight:500; overflow-wrap:anywhere; }
+/* 常用工具：两列发丝线格子，只有名字和一句话 */
+.tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:28px; border-top:1px solid var(--line); }
+.tool { display:flex; flex-direction:column; align-items:flex-start; min-width:0; margin:0; padding:14px 12px 14px 0; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; text-align:left; color:var(--ink); }
+.tool:nth-child(even) { padding-left:16px; border-left:1px solid var(--line); }
+.tool-name { display:block; font-size:15px; line-height:22px; font-weight:600; }
+.tool-desc { display:block; margin-top:2px; font-size:12px; line-height:18px; color:var(--muted); }
+
+/* 分区：标题 + 右侧小链接，内容直接排在下面 */
+.collection,.common-section { margin-top:0; }
+.section-header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:28px 0 0; }
+.section-title { font-size:19px; line-height:28px; font-weight:600; letter-spacing:-.01em; }
+.error-note { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:24px; color:var(--danger); font-size:14px; }
+.empty { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 12px; min-height:64px; padding:8px 0; color:var(--muted); font-size:14px; }
+
+/* 衣物：横向滑动的一排照片，名字和色点放在照片下面 */
+.rail { margin:12px -32px 0; white-space:nowrap; }
+.rail-track { display:flex; gap:12px; padding:0 32px; }
+.clothing { flex:none; width:136px; min-width:0; margin:0; padding:0; border:0; border-radius:0; background:transparent; overflow:visible; text-align:left; }
+.clothing-image { position:relative; overflow:hidden; aspect-ratio:4 / 5; width:100%; border-radius:var(--radius-sm); background:var(--raised); }
 .clothing-image :deep(.private-image),.clothing-image :deep(.private-image-placeholder) { position:absolute; inset:0; width:100%; height:100%; }
 .no-photo { width:100%; height:100%; display:flex; align-items:center; justify-content:center; padding:12px; color:var(--muted); font-size:12px; }
-.clothing-copy { padding:12px; }
-.clothing-name,.clothing-meta { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.clothing-name { font-size:15px; font-weight:500; line-height:22px; }
-.clothing-meta,.saved-meta,.scene-detail { display:block; margin-top:4px; font-size:13px; line-height:20px; color:var(--muted); }
-.saved-list,.common-links { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-.saved-row,.scene-link { display:flex; align-items:center; justify-content:space-between; gap:12px; min-width:0; width:100%; padding:16px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); text-align:left; color:var(--ink); }
-.saved-row > view,.scene-copy { min-width:0; flex:1; }
-.scene-icon { display:flex; align-items:center; justify-content:center; flex:none; width:36px; height:36px; border-radius:8px; background:var(--brand-soft); --icon-size:22px; }
-.saved-name,.scene-title { display:block; font-size:16px; line-height:24px; font-weight:500; overflow-wrap:anywhere; }
-@keyframes cover-photo-in { from { opacity:.45; transform:scale(1.025); } to { opacity:1; transform:scale(1); } }
+.clothing-copy { padding:8px 0 0; }
+.clothing-name { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:14px; font-weight:500; line-height:22px; }
+.clothing-meta { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-top:2px; font-size:12px; line-height:20px; color:var(--muted); }
+
 @media (hover:hover) and (pointer:fine) {
   .profile:hover,.subtle-button:hover { background:var(--raised); }
-  .main-action:hover { background:#fff7e9; }
-  .add-action:hover { background:#35443b; }
-  .clothing:hover,.saved-row:hover,.scene-link:hover { border-color:var(--line-strong); background:var(--raised); }
+  .main-action:hover { background:#2c3036; }
+  .add-action:hover { background:var(--raised); }
+  .count-cell:hover { background:var(--raised); }
+  .clothing:hover .clothing-image { box-shadow:0 0 0 1px var(--line-strong); }
 }
-@media (max-width:960px) {
-  .cover { min-height:392px; --cover-inset:28px; }
+@media (min-width:768px) {
+  .banner { height:400px; }
+  .slide-hero { background:var(--raised); }
+  .slide-hero .slide-image { left:40%; width:60%; }
+  .hero-copy { top:0; bottom:0; left:56px; right:60%; display:flex; flex-direction:column; justify-content:center; }
+  .hero-kicker { font-size:13px; }
+  .hero-title { margin-top:16px; font-size:clamp(40px, 4.5vw, 64px); line-height:1.2; }
+  .hero-description { display:block; max-width:320px; margin-top:16px; font-size:15px; line-height:1.8; color:var(--secondary); }
+  .hero-actions { grid-template-columns:repeat(2,max-content); }
+  .clothing { width:168px; }
 }
 @media (max-width:640px) {
   .dashboard { padding-top:12px; }
   .masthead { margin-bottom:12px; }
-  .app-name { font-size:26px; }
-  .masthead-brand { gap:8px; }
-  .masthead-date { font-size:12px; }
-  .profile { padding:0 12px; }
-  .cover {
-    grid-template-columns:minmax(0, 55fr) minmax(0, 45fr);
-    grid-template-areas:"copy photo" "actions actions";
-    grid-template-rows:auto auto;
-    min-height:0;
-    border-radius:16px;
-  }
-  .cover-copy { display:flex; flex-direction:column; justify-content:center; min-height:204px; padding:20px 8px 20px 16px; }
-  .cover-kicker { font-size:12px; gap:8px; }
-  .cover-kicker::before { width:16px; }
-  .cover-title { font-size:clamp(26px, 7.7vw, 43px); margin-top:12px; }
-  .cover-title text { white-space:nowrap; }
-  .cover-description { display:none; }
-  .cover-mobile-description { display:block; margin-top:12px; color:#dddcd0; font-size:12px; line-height:1.5; animation:motion-enter var(--motion-enter-duration) var(--ease-out) calc(2 * var(--motion-stagger)) both; }
-  .cover-actions { display:grid; grid-template-columns:minmax(0, 1.2fr) minmax(0, 1fr); padding:12px; }
-  .cover-actions button { width:100%; min-width:0; min-height:44px; padding:0 8px; gap:4px; --icon-size:18px; }
-  .dashboard-row { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:12px; }
-  .weather-panel,.entry-panel { padding:12px; }
-  .forecast-title,.entry-title { font-size:18px; }
-  .panel-description { font-size:12px; line-height:1.55; }
-  .count-button + .count-button { padding-left:8px; }
-  .count-number { font-size:26px; }
-  .collection,.common-section { margin-top:20px; }
-  .section-header { margin:20px 0 8px; }
-  .section-title { font-size:22px; }
-  .saved-list,.common-links { grid-template-columns:1fr; gap:8px; }
-  .scene-link { padding:8px 12px; min-height:56px; }
-  .scene-detail { margin-top:0; }
-  .clothes-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .today-strip { margin-top:24px; }
+  .strip-cell { padding:12px 8px 12px 0; }
+  .strip-cell + .strip-cell { padding-left:12px; }
+  .strip-figure { font-size:28px; line-height:36px; }
+  .strip-title { font-size:18px; line-height:28px; }
+  .refresh-button { margin:-8px -8px -8px 0; }
+  .section-header { margin-top:24px; }
+  .rail { margin-left:-16px; margin-right:-16px; }
+  .rail-track { padding:0 16px; }
 }
 /* #ifdef MP-WEIXIN */
 .masthead { flex-wrap:nowrap; column-gap:4px; }
-.masthead-brand { display:block; min-width:0; }
-.masthead-date { display:block; margin-top:2px; font-size:11px; line-height:16px; }
-.profile { padding:0 8px; gap:4px; font-size:12px; --icon-size:16px; }
+.profile { padding:0 8px; gap:4px; font-size:13px; --icon-size:16px; }
 /* #endif */
 @media (max-width:359px) {
-  .cover-copy { min-height:176px; padding-left:12px; }
-  .weather-panel,.entry-panel { padding:8px; }
-  .forecast-title,.entry-title { font-size:16px; }
+  .strip-figure { font-size:24px; }
+  .strip-title { font-size:16px; }
   .entry-button { font-size:12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cover-photo,.cover-title text,.cover-description,.cover-mobile-description,.cover-actions,.weather-panel,.entry-panel { animation:none; }
+  .slide-hero .slide-image,.spinning { animation:none; }
 }
 </style>

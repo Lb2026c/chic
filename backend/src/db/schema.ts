@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema.js";
 
 export * from "./auth-schema.js";
@@ -58,10 +58,17 @@ export const clothingItem = sqliteTable(
     maskUrl: text("mask_url"),
     aiTags: text("ai_tags", { mode: "json" }).$type<Record<string, unknown>>(),
     tryonReady: integer("tryon_ready", { mode: "boolean" }).notNull().default(false),
+    // 待洗 / 收纳中：暂时不参与推荐，但仍在衣橱里
+    laundry: integer("laundry", { mode: "boolean" }).notNull().default(false),
+    stored: integer("stored", { mode: "boolean" }).notNull().default(false),
     status: integer("status").notNull().default(1),
     ...timestamps,
   },
-  (t) => [index("idx_clothing_user_category").on(t.userId, t.category)],
+  (t) => [
+    index("idx_clothing_user_category").on(t.userId, t.category),
+    index("idx_clothing_user_status_category").on(t.userId, t.status, t.category),
+    index("idx_clothing_user_status_created").on(t.userId, t.status, t.createdAt),
+  ],
 );
 
 export const outfit = sqliteTable("outfit", {
@@ -76,7 +83,25 @@ export const outfit = sqliteTable("outfit", {
   source: integer("source").notNull().default(1),
   visibility: integer("visibility").notNull().default(1),
   ...timestamps,
-});
+}, (t) => [index("idx_outfit_user").on(t.userId, t.id)]);
+
+// 搭配里每件单品一行：位置 + 保存时的单品快照。
+// outfit.item_ids（JSON）仍保留并在同一事务里同步写入，用于保持显示顺序和兼容旧数据；
+// 「某件衣物出现在哪些搭配」「衣物是否被引用」以这张表为准（item_id 有索引）。
+export interface ItemSnapshot {
+  category: string; subCategory: string | null; colorName: string | null; colorHex: string | null;
+  material: string | null; brand: string | null; imageUrl: string | null; thumbUrl: string | null;
+}
+export const outfitItem = sqliteTable("outfit_item", {
+  outfitId: integer("outfit_id").notNull().references(() => outfit.id, { onDelete: "cascade" }),
+  itemId: integer("item_id").notNull().references(() => clothingItem.id),
+  position: integer("position").notNull().default(0),
+  snapshot: text("snapshot", { mode: "json" }).$type<ItemSnapshot>().notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+}, (t) => [
+  primaryKey({ columns: [t.outfitId, t.itemId] }),
+  index("idx_outfit_item_item").on(t.itemId),
+]);
 
 export const uploadAsset = sqliteTable("upload_asset", {
   id: text("id").primaryKey(),
@@ -114,3 +139,66 @@ export const outfitScore = sqliteTable(
   },
   (t) => [index("idx_score_user_created").on(t.userId, t.createdAt)],
 );
+// 穿着记录：「今天穿了这套」+ 事后的冷热反馈，用来校准个人体感、统计哪些衣物久未穿。
+export const wearLog = sqliteTable("wear_log", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  wearDate: text("wear_date").notNull(),
+  itemIds: text("item_ids", { mode: "json" }).$type<number[]>().notNull().default(sql`'[]'`),
+  outfitId: integer("outfit_id").references(() => outfit.id, { onDelete: "set null" }),
+  sceneCode: text("scene_code"),
+  temperature: real("temperature"),
+  feel: integer("feel"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+}, (t) => [index("idx_wear_user_date").on(t.userId, t.wearDate)]);
+
+// 日程：某一天有什么场合，首页会在前一天提醒。
+export const plan = sqliteTable("plan", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  planDate: text("plan_date").notNull(),
+  title: text("title").notNull(),
+  sceneCode: text("scene_code"),
+  note: text("note"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+}, (t) => [index("idx_plan_user_date").on(t.userId, t.planDate)]);
+
+// 共享衣橱：owner 生成邀请码，viewer 输入后可只读查看并给出搭配建议。
+export const wardrobeShare = sqliteTable("wardrobe_share", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  ownerId: text("owner_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  viewerId: text("viewer_id").references(() => user.id, { onDelete: "cascade" }),
+  code: text("code").notNull().unique(),
+  expiresAt: integer("expires_at").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+}, (t) => [index("idx_share_owner").on(t.ownerId), index("idx_share_viewer").on(t.viewerId)]);
+
+export const shareSuggestion = sqliteTable("share_suggestion", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  shareId: integer("share_id").notNull().references(() => wardrobeShare.id, { onDelete: "cascade" }),
+  fromUserId: text("from_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  toUserId: text("to_user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  itemIds: text("item_ids", { mode: "json" }).$type<number[]>().notNull().default(sql`'[]'`),
+  message: text("message"),
+  status: integer("status").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+}, (t) => [index("idx_suggestion_to").on(t.toUserId, t.status), index("idx_suggestion_share").on(t.shareId)]);
+
+// 开局三问：常去的场合、偏爱的风格、不想穿的颜色。指南和补衣建议会参考它。
+export const userPref = sqliteTable("user_pref", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  scenes: text("scenes", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  styles: text("styles", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  avoidColors: text("avoid_colors", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+// 早晨提醒（微信订阅消息）。每授权一次只能发一条，quota 是还能发几条。
+export const reminder = sqliteTable("reminder", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(false),
+  remindAt: text("remind_at").notNull().default("07:30"),
+  quota: integer("quota").notNull().default(0),
+  lastSent: text("last_sent"),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});

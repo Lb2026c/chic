@@ -37,6 +37,10 @@ const firstDateVenueRules = {
   "餐厅": { pattern: /皮鞋|乐福鞋|餐厅|精致/, reason: "餐厅约会：优先选已标记的简洁鞋款" },
   "咖啡/看展": { pattern: /简约|休闲|好走/, reason: "咖啡或看展：优先选已标记的简约休闲鞋" },
 };
+// 缺件时给出的颜色参考（通用搭配常识，不按肤色或体型）
+const colorHint: Record<Category, string> = {
+  top: "白、浅蓝或浅灰", bottom: "黑、深灰、藏青或卡其", dress: "纯色、深色更百搭", outerwear: "黑、米、藏青或卡其", shoes: "黑、白或棕色",
+};
 const rankingAnswers: Record<string, string[]> = {
   first_date: ["venue"],
 };
@@ -86,8 +90,10 @@ function weatherAdvice(temperature: number | undefined, slots: Slot[]): string {
   return `已参考 ${temperature}°C，${slots.some((slot) => slot.category === "outerwear") ? "准备可脱卸外套" : band.layers}`;
 }
 
-export function buildRecommendations({ scene, items, temperature, answers = {}, replacement }: {
+export function buildRecommendations({ scene, items, temperature, answers = {}, replacement, limit = 3 }: {
   scene: Scene; items: Clothing[]; temperature?: number; answers?: Record<string, string>; replacement?: Replacement;
+  // 最多返回几套。默认 3；路由层想多要一些，再按最近穿过的记录挑出最新鲜的 3 套
+  limit?: number;
 }) {
   const rule = sceneRules[scene.code] ?? { layouts: [separates, dressLayout] };
   const layouts = rule.layouts.map((slots) => {
@@ -127,6 +133,9 @@ export function buildRecommendations({ scene, items, temperature, answers = {}, 
     if (scene.code === "wedding_guest" && answers.role === "伴娘/伴郎") checks.push({ ruleId: "question.role.groomsman", status: "unknown", message: "伴娘/伴郎服装需确认主办方指定色系" });
     checks.push({ ruleId: "details.manual", status: "unknown", message: "请自行核对合身、整洁和鞋子舒适度" });
     const missingCategories = [...new Set(slots.filter((slot) => !selected.some((item) => matches(slot, item))).map((slot) => slot.category))];
+    const missingAdvice = slots.filter((slot) => !selected.some((item) => matches(slot, item)))
+      .filter((slot, index, all) => all.findIndex((other) => other.category === slot.category) === index)
+      .map((slot) => ({ category: slot.category, label: slot.description ?? labels[slot.category], hint: `${slot.description ?? labels[slot.category]}，颜色选${colorHint[slot.category]}` }));
     const matchedDescription = slots.filter((slot) => slot.description && selected.some((item) => matches(slot, item))).length;
     const canSave = missingCategories.length === 0 && (matchedDescription > 0 || selected.length >= 2);
     return {
@@ -141,6 +150,7 @@ export function buildRecommendations({ scene, items, temperature, answers = {}, 
           : { category: slot.category, label, itemId: null, placeholder: true };
       }),
       missingCategories,
+      missingAdvice,
       checks,
       canSave,
       reasons: [scene.description ?? `${scene.name}搭配`, weatherAdvice(temperature, slots)],
@@ -184,7 +194,7 @@ export function buildRecommendations({ scene, items, temperature, answers = {}, 
     const key = candidate.itemIds.length ? JSON.stringify(candidate.itemIds) : `template:${candidate.items.map((item) => item.category).join(",")}`;
     if (!unique.has(key)) unique.set(key, candidate);
   }
-  const recommendations = [...unique.values()].slice(0, 3).map((candidate, index) => ({ ...candidate, id: `${scene.code}-${index + 1}` }));
+  const recommendations = [...unique.values()].slice(0, limit).map((candidate, index) => ({ ...candidate, id: `${scene.code}-${index + 1}` }));
   return {
     scene: { id: scene.id, code: scene.code, name: scene.name },
     temperature: temperature ?? null,

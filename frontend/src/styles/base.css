@@ -1,25 +1,25 @@
 page {
-  --canvas: #f5f2eb;
-  --surface: #fffdf8;
-  --raised: #efebe2;
-  --ink: #202a23;
-  --secondary: #4d554d;
-  --muted: #62695f;
-  --brand: #274b3d;
-  --brand-soft: #e6eee6;
-  --accent: #80654e;
-  --line: #e1ded3;
-  --line-strong: #afbdae;
+  --canvas: #f4f3ef;
+  --surface: #ffffff;
+  --raised: #ebeae5;
+  --ink: #15171a;
+  --secondary: #45484c;
+  --muted: #686b6f;
+  --brand: #15171a;
+  --brand-soft: #e8e7e2;
+  --accent: #b5472b;
+  --line: #deddd7;
+  --line-strong: #b3b2aa;
   --danger: #8c3e29;
   --danger-soft: #fff1ed;
   --display-font: "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", SimSun, Georgia, serif;
   --ease-out: cubic-bezier(.22, 1, .36, 1);
   --motion-fast: 140ms;
-  --motion-enter-duration: 360ms;
-  --motion-stagger: 44ms;
+  --motion-enter-duration: 560ms;
+  --motion-stagger: 60ms;
   --motion-press-scale: .97;
-  --radius: 16px;
-  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-sm: 6px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -53,27 +53,51 @@ button:active:not([disabled]), uni-button:active:not([disabled]) { opacity: .95;
 .icon-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 input { font-family: inherit; color: var(--ink); }
 .screen { width: 100%; max-width: 1280px; margin-left: auto; margin-right: auto; min-height: calc(100vh - 50px); padding: 32px 32px calc(40px + env(safe-area-inset-bottom)); }
-.screen .editorial-heading { padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--line); animation: motion-enter var(--motion-enter-duration) var(--ease-out) both; }
-.screen .editorial-title { display: block; font-family: var(--display-font); font-size: 44px; line-height: 1.2; font-weight: 500; }
+.screen .editorial-heading { padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--line); animation: rise var(--motion-enter-duration) var(--ease-out) backwards; }
+.screen .editorial-title { display: block; font-size: 30px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; }
 .editorial-deck { display: block; margin-top: 8px; color: var(--secondary); font-size: 14px; }
-.editorial-enter { animation: motion-enter var(--motion-enter-duration) var(--ease-out) backwards; }
 .editorial-interactive { transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out); }
+/* 动效只有三种：进入时从下方轻轻升起、封面照片缓慢漂移、图片载入前的流光 */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes drift { from { transform: scale(1) translate3d(0, 0, 0); } to { transform: scale(1.07) translate3d(-1.5%, -1%, 0); } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.rise { animation: rise var(--motion-enter-duration) var(--ease-out) backwards; }
 @keyframes motion-enter {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* 功能页面公用（体检、换季、买前参考、日程、打包、共享） */
+.screen .editorial-heading.flat { padding-bottom: 0; margin-bottom: 4px; border-bottom: 0; }
+.fx-section { margin-top: 32px; }
+.fx-title { display: block; font-size: 17px; font-weight: 600; line-height: 26px; letter-spacing: -.01em; }
+.fx-note { display: block; margin-top: 2px; font-size: 13px; line-height: 20px; color: var(--muted); }
+.fx-list { margin-top: 8px; border-top: 1px solid var(--line); }
+.fx-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 22px; }
+.fx-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px 0; color: var(--muted); font-size: 14px; line-height: 22px; }
+.fx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; min-height: 44px; margin: 0; padding: 0 20px; border: 1px solid var(--ink); border-radius: var(--radius-sm); background: var(--ink); color: var(--surface); font-size: 15px; font-weight: 500; line-height: 20px; }
+.fx-btn.ghost { background: transparent; color: var(--ink); border-color: var(--line-strong); }
+.fx-btn.small { min-height: 36px; padding: 0 14px; font-size: 14px; }
+.fx-btn.block { display: flex; width: 100%; }
+.fx-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.fx-chip { width: auto; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 18px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 400; line-height: 20px; }
+.fx-chip.on { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.fx-input { display: block; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); font-size: 15px; }
+.fx-label { display: block; margin: 20px 0 4px; font-size: 13px; line-height: 20px; color: var(--secondary); }
+.fx-grid { display: flex; flex-wrap: wrap; gap: 16px 12px; margin-top: 12px; }
+.fx-text-btn { width: auto; display: inline-flex; align-items: center; min-height: 36px; margin: 0; padding: 0 4px; background: transparent; color: var(--secondary); font-size: 14px; font-weight: 400; }
+.fx-error { display: block; margin-top: 12px; color: var(--danger); font-size: 14px; line-height: 22px; }
 @media (hover: hover) and (pointer: fine) {
   .screen .editorial-interactive:hover { border-color: var(--line-strong); background-color: var(--raised); }
 }
 /* #ifdef H5 */
 uni-tabbar .uni-tabbar { justify-content: center; }
 uni-tabbar .uni-tabbar__item { flex: 0 1 144px; }
-uni-tabbar .uni-tabbar-border { background-color: #e1ded3 !important; }
+uni-tabbar .uni-tabbar-border { background-color: #deddd7 !important; }
 /* #endif */
 button, input, text, view { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 600px) {
   .screen { padding-left: 16px; padding-right: 16px; }
-  .screen .editorial-title { font-size: 32px; }
+  .screen .editorial-title { font-size: 26px; }
 }
 @media (max-width: 359px) {
   .screen { padding-left: 16px; padding-right: 16px; }

@@ -29,6 +29,8 @@ export interface WeatherForecast {
   advice: string[];
   reason: string;
   failureReason?: WeatherFailureReason;
+  // 只有备用天气源（Open-Meteo）的结果会带这个字段；和风天气的结果保持原样
+  provider?: "open-meteo";
 }
 
 export function temperatureBand(feelsLike: number): TempBand {
@@ -141,6 +143,54 @@ export interface WeatherServiceConfig {
   apiHost?: string;
   defaultLocation?: string;
   defaultCity?: string;
+  // 备用天气源 Open-Meteo（不需要密钥）。没配和风天气，或和风这次失败时用它；坐标是没有传位置时用的默认城市。
+  fallback?: { longitude: number; latitude: number } | false;
+}
+
+// ---------- 备用天气源：Open-Meteo ----------
+const openMeteoSchema = z.object({
+  daily: z.object({
+    time: z.array(calendarDate),
+    weather_code: z.array(numeric.nullable()),
+    temperature_2m_max: z.array(numeric.nullable()),
+    temperature_2m_min: z.array(numeric.nullable()),
+    precipitation_sum: z.array(numeric.nullable()),
+    wind_speed_10m_max: z.array(numeric.nullable()),
+    uv_index_max: z.array(numeric.nullable()),
+  }),
+});
+
+/** WMO 天气代码 → 中文。buildAdvice 靠“雨/雪/雾”这些字判断，所以措辞要含它们。 */
+export function weatherCodeText(code: number | null): string {
+  if (code === null) return "未知";
+  if (code === 0) return "晴";
+  if (code === 1) return "晴间多云";
+  if (code === 2) return "多云";
+  if (code === 3) return "阴";
+  if (code === 45 || code === 48) return "雾";
+  if (code >= 51 && code <= 57) return "小雨";
+  if (code === 61 || code === 80) return "小雨";
+  if (code === 63 || code === 81) return "中雨";
+  if (code === 65 || code === 82) return "大雨";
+  if (code === 66 || code === 67) return "冻雨";
+  if (code === 71 || code === 77) return "小雪";
+  if (code === 73) return "中雪";
+  if (code === 75 || code === 86) return "大雪";
+  if (code === 85) return "阵雪";
+  if (code >= 95 && code <= 99) return "雷阵雨";
+  return "未知";
+}
+/** 风速（公里/小时）→ 蒲福风级，和和风天气的“风力等级”一致 */
+export function windScaleOf(kmh: number): number {
+  return [1, 6, 12, 20, 29, 39, 50, 62, 75, 89, 103, 118].filter((limit) => kmh >= limit).length;
+}
+/** 「经度,纬度」→ 坐标；城市 ID（如 101091101）不是坐标，返回 undefined */
+export function parseCoordinates(location: string): { longitude: number; latitude: number } | undefined {
+  const match = /^(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(location);
+  if (!match) return undefined;
+  const longitude = Number(match[1]);
+  const latitude = Number(match[2]);
+  return Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90 ? { longitude, latitude } : undefined;
 }
 
 export interface WeatherServiceOptions {
@@ -233,6 +283,51 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
     };
   }
 
+  async function requestFallback(location: string, city: string, date: string): Promise<WeatherForecast> {
+    const point = parseCoordinates(location) ?? (config.fallback || undefined);
+    if (!point) throw new ForecastError("not_configured");
+    const url = new URL("https://api.open-meteo.com/v1/forecast");
+    url.searchParams.set("latitude", String(point.latitude));
+    url.searchParams.set("longitude", String(point.longitude));
+    url.searchParams.set("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,uv_index_max");
+    url.searchParams.set("timezone", "Asia/Shanghai");
+    url.searchParams.set("forecast_days", "3");
+    url.searchParams.set("wind_speed_unit", "kmh");
+    let response: Response;
+    try { response = await fetchWeather(url.toString(), { signal: AbortSignal.timeout(8000) }); }
+    catch (error) {
+      const name = error instanceof Error ? error.name : "";
+      throw new ForecastError(name === "AbortError" || name === "TimeoutError" ? "timeout" : "network_error");
+    }
+    if (!response.ok) throw new ForecastError("upstream_http");
+    let json: unknown;
+    try { json = await response.json(); } catch { throw new ForecastError("invalid_response"); }
+    const parsed = openMeteoSchema.safeParse(json);
+    if (!parsed.success) throw new ForecastError("invalid_response");
+    const daily = parsed.data.daily;
+    const index = daily.time.indexOf(date);
+    if (index < 0) throw new ForecastError("target_date_missing");
+    const low = daily.temperature_2m_min[index];
+    const high = daily.temperature_2m_max[index];
+    if (low == null || high == null || low > high) throw new ForecastError("invalid_response");
+    const values: WeatherValues = {
+      tempMin: Math.round(low), tempMax: Math.round(high),
+      text: weatherCodeText(daily.weather_code[index] ?? null),
+      windScale: windScaleOf(daily.wind_speed_10m_max[index] ?? 0),
+      // 这个源的日预报没有湿度：用 0 参与“高温高湿”判断（即不触发），对外仍然给 null
+      humidity: 0,
+      uvIndex: Math.round(daily.uv_index_max[index] ?? 0),
+      precipMm: Math.round((daily.precipitation_sum[index] ?? 0) * 10) / 10,
+    };
+    const band = temperatureBand((values.tempMin + values.tempMax) / 2);
+    const advice = buildAdvice(values);
+    const baseReason = `${values.tempMin}–${values.tempMax}℃，建议${band.layers}（${band.items.join("、")}）`;
+    return {
+      source: "live", provider: "open-meteo", city, location, date, updatedAt: new Date(now()).toISOString(),
+      ...values, humidity: null, band, advice, reason: advice.length ? `${baseReason}。${advice[0]}` : baseReason,
+    };
+  }
+
   async function getForecast(location?: string, city?: string, day: ForecastDay = "tomorrow"): Promise<WeatherForecast> {
     const args = forecastQuerySchema.parse({
       location: location ?? config.defaultLocation ?? "101091101",
@@ -246,7 +341,9 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
       ...data, city: selectedCity, advice: [...data.advice],
       band: data.band ? { ...data.band, items: [...data.band.items] } : null,
     });
-    if (!config.apiHost?.trim() || !config.apiKey?.trim()) {
+    const hasPrimary = Boolean(config.apiHost?.trim() && config.apiKey?.trim());
+    const fallback = config.fallback || undefined;
+    if (!hasPrimary && !fallback) {
       return failure(selectedLocation, selectedCity, date, "not_configured");
     }
     // The concrete target date allows today's and tomorrow's requests to share only the same forecast date.
@@ -271,11 +368,21 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
       let data: WeatherForecast;
       let lastSuccess = hit?.lastSuccess;
       try {
-        data = await request(selectedLocation, selectedCity, date);
+        data = hasPrimary
+          ? await request(selectedLocation, selectedCity, date)
+          : await requestFallback(selectedLocation, selectedCity, date);
         lastSuccess = data;
       } catch (error) {
-        data = failure(selectedLocation, selectedCity, date,
-          error instanceof ForecastError ? error.reason : "invalid_response", lastSuccess);
+        // 主天气源这次失败：换备用源再试一次；备用源也不行，才按原来的失败处理
+        let recovered: WeatherForecast | undefined;
+        if (hasPrimary && fallback) {
+          try { recovered = await requestFallback(selectedLocation, selectedCity, date); } catch { recovered = undefined; }
+        }
+        if (recovered) { data = recovered; lastSuccess = recovered; }
+        else {
+          data = failure(selectedLocation, selectedCity, date,
+            error instanceof ForecastError ? error.reason : "invalid_response", lastSuccess);
+        }
       }
       remember(key, { checkedAt: now(), data, lastSuccess });
       return data;
@@ -298,6 +405,8 @@ export async function getForecast(location?: string, city?: string, day: Forecas
     defaultService ??= createWeatherService({ config: {
       apiKey: env.QWEATHER_API_KEY, apiHost: env.QWEATHER_API_HOST,
       defaultLocation: env.QWEATHER_LOCATION, defaultCity: env.DEFAULT_CITY,
+      // 测试环境不访问外网
+      fallback: env.WEATHER_FALLBACK && env.NODE_ENV !== "test" ? { longitude: env.WEATHER_LON, latitude: env.WEATHER_LAT } : false,
     } });
   }
   return defaultService.getForecast(location, city, day);

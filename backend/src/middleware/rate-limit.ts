@@ -4,9 +4,13 @@ import { AppError, ErrorCode } from "../lib/errors.js";
 interface Entry { count: number; resetAt: number }
 const MAX_CLIENTS = 10_000;
 
-export function rateLimit({ windowMs, max }: { windowMs: number; max: number }) {
+export function rateLimit({ windowMs, max, skip }: { windowMs: number; max: number; skip?: (req: Request) => boolean }) {
   const clients = new Map<string, Entry>();
   return (req: Request, res: Response, next: NextFunction): void => {
+    if (skip?.(req)) {
+      next();
+      return;
+    }
     const now = Date.now();
     const key = req.ip || "unknown";
     let entry = clients.get(key);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  name: "account" | "arrow" | "arrow-light" | "camera" | "chevron" | "commute" | "outfits" | "plus" | "plus-light" | "refresh" | "scenes" | "search" | "social" | "wardrobe" | "weather" | "work";
+  name: "account" | "arrow" | "arrow-light" | "camera" | "chevron" | "outfits" | "plus" | "plus-light" | "refresh" | "search" | "wardrobe" | "weather";
 }>();
 </script>
 

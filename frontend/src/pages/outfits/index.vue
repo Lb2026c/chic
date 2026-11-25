@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onHide, onReachBottom, onShow } from "@dcloudio/uni-app";
+import { onHide, onPullDownRefresh, onReachBottom, onShow } from "@dcloudio/uni-app";
 import { computed, ref, watch } from "vue";
 import type { ClothingItem, Outfit } from "../../types/api";
 import { listOutfits, removeOutfit, saveOutfit, updateOutfit } from "../../services/outfits";
@@ -9,8 +9,36 @@ import { useSessionStore } from "../../stores/session";
 import PrivateImage from "../../components/PrivateImage.vue";
 import { go, switchTab, toast } from "../../utils/navigation";
 import UiIcon from "../../components/UiIcon.vue";
+import SegmentBar from "../../components/SegmentBar.vue";
+import PackingView from "../../components/views/PackingView.vue";
+import PlansView from "../../components/views/PlansView.vue";
+import ScenesView from "../../components/views/ScenesView.vue";
+import ShareView from "../../components/views/ShareView.vue";
+import CalendarView from "../../components/views/CalendarView.vue";
+import EmptyState from "../../components/EmptyState.vue";
+import OfflineBanner from "../../components/OfflineBanner.vue";
+import Skeleton from "../../components/Skeleton.vue";
+import { logWear, todayTemperature } from "../../services/activity";
+import { getShare } from "../../services/share";
+import { takeSegment } from "../../utils/segment";
 
 const session = useSessionStore();
+// 搭配里的小类：已保存的搭配、按场合选、日程、出行打包、共享衣橱
+const seg = ref("outfits");
+const shareBadge = ref(0);
+const segments = computed(() => [{ key: "outfits", label: "我的搭配" }, { key: "calendar", label: "日历" }, { key: "scenes", label: "场合" }, { key: "plans", label: "日程" }, { key: "packing", label: "出行" }, { key: "share", label: "共享", badge: shareBadge.value }]);
+async function refreshBadge() {
+  if (!session.user) { shareBadge.value = 0; return; }
+  try { shareBadge.value = (await getShare()).unreadSuggestions; } catch { shareBadge.value = 0; }
+}
+async function wear(item: Outfit) {
+  if (locked.value) return;
+  try {
+    const temperature = await todayTemperature();
+    await logWear({ itemIds: item.itemIds, outfitId: item.id, ...(temperature === undefined ? {} : { temperature }) });
+    toast("已记录今天穿了这套");
+  } catch (e) { toast(e instanceof Error ? e.message : "记录失败，请重试"); }
+}
 const outfits = ref<Outfit[]>([]);
 const clothes = ref<ClothingItem[]>([]);
 const busy = ref(false); const saving = ref(false); const deleting = ref(false);
@@ -38,9 +66,19 @@ function clear() {
   closeEditor();
 }
 watch(() => session.user?.id, () => { clear(); if (visible) void load(); }, { flush: "sync" });
-onShow(() => { visible = true; if (!locked.value) { closeEditor(); void load(); } });
+onShow(() => {
+  visible = true;
+  const next = takeSegment("outfits");
+  if (next && segments.value.some((entry) => entry.key === next)) seg.value = next;
+  void refreshBadge();
+  if (!locked.value) { closeEditor(); void load(); }
+});
 onHide(() => { visible = false; });
 onReachBottom(() => { if (hasMore.value && !error.value) void load(false); });
+onPullDownRefresh(async () => {
+  if (seg.value === "outfits" && session.user && !locked.value) { await Promise.all([load(), refreshBadge()]); }
+  uni.stopPullDownRefresh();
+});
 function fail(e: unknown, form = false) {
   if (e instanceof ApiError && e.status === 401) { clear(); unauthorized.value = true; error.value = "登录已过期，请前往账号页重新登录。"; }
   else if (form) formError.value = e instanceof Error ? e.message : "保存失败，请重试";
@@ -111,18 +149,18 @@ function remove(item: Outfit) {
 
 <template>
   <view class="screen outfits-screen">
-    <view class="editorial-heading">
-      <text class="editorial-title" role="heading" aria-level="1">我的搭配</text>
-      <text class="editorial-deck">从自己的衣橱选单品，收藏想再穿的组合</text>
+    <view class="editorial-heading flat">
+      <text class="editorial-title" role="heading" aria-level="1">搭配</text>
     </view>
+    <SegmentBar v-if="session.user && !unauthorized" v-model="seg" :options="segments" />
+    <OfflineBanner v-if="seg === 'outfits'" @retry="load()" />
     <view v-if="!session.user || unauthorized" class="state"><text>{{ unauthorized ? error : '登录或开启游客体验，保存自己的搭配。' }}</text><button class="text-button" @tap="switchTab('pages/account/index')">前往账号页</button></view>
-    <template v-else>
+    <template v-else-if="seg === 'outfits'">
       <view class="toolbar"><text class="count">共 {{ total }} 套</text><button class="create-button icon-action" :disabled="locked || !!error" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openEditor()"><UiIcon name="plus-light" />新建搭配</button></view>
-      <view class="scene-entry"><button class="text-button icon-action" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="go('pages/scenes/index')"><UiIcon name="scenes" />按场合选搭配</button></view>
-      <view v-if="busy && !outfits.length" class="state">正在读取搭配与衣橱…</view>
+      <Skeleton v-if="busy && !outfits.length && !error" kind="list" :count="4" />
       <view v-if="error" class="state"><text>{{ error }}</text><button class="text-button" :disabled="locked" @tap="load(page === 0)">重试</button></view>
 
-      <view v-if="editorOpen" class="editor editorial-enter">
+      <view v-if="editorOpen" class="editor">
         <view class="toolbar editor-toolbar">
           <view>
             <text class="editor-title">{{ editingId ? '编辑搭配' : '新建搭配' }}</text>
@@ -135,7 +173,6 @@ function remove(item: Outfit) {
           <text class="label">选择衣物</text>
           <text class="selection-count">已选 {{ selectedIds.length }} / 20 件</text>
         </view>
-        <text class="hint selection-help">选择 1–20 件衣物，再点可取消</text>
         <view v-if="selectedIds.length" class="selected-list">
           <button v-for="id in selectedIds" :key="id" class="selected-chip" :disabled="locked" @tap="toggleItem(id)">
             <text>{{ clothingName(id) }}</text><text class="chip-remove">移除</text>
@@ -157,7 +194,7 @@ function remove(item: Outfit) {
               <button v-for="item in filteredClothes" :key="item.id" class="pick-item editorial-interactive" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90"
                 :class="{ chosen: selectedIds.includes(item.id) }" :disabled="locked" @tap="toggleItem(item.id)">
                 <view class="pick-image">
-                  <PrivateImage v-if="item.thumbUrl || item.imageUrl" :src="item.thumbUrl || item.imageUrl" :alt="clothingName(item.id)" />
+                  <PrivateImage thumb v-if="item.thumbUrl || item.imageUrl" :src="item.thumbUrl || item.imageUrl" :alt="clothingName(item.id)" />
                   <view v-else class="photo-empty"><text>未添加照片</text></view>
                 </view>
                 <text class="pick-name">{{ clothingName(item.id) }}</text>
@@ -178,27 +215,26 @@ function remove(item: Outfit) {
         </view>
       </view>
 
-      <view v-if="!busy && !error && !outfits.length && !editorOpen" class="empty-state"><text class="empty-title">还没有保存搭配</text><button class="create-button empty-button icon-action" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openEditor()"><UiIcon name="plus-light" />新建搭配</button></view>
+      <EmptyState v-if="!busy && !error && !outfits.length && !editorOpen" art="box" title="还没有保存的搭配" hint="从衣橱里挑几件，或者按场合让我给你搭，都能存在这里。" action="新建搭配" second="按场合选" @action="openEditor()" @second="seg = 'scenes'" />
       <view class="outfit-list">
-        <view v-for="item in outfits" :key="item.id" class="outfit-card editorial-interactive">
+        <view v-for="(item, index) in outfits" :key="item.id" class="outfit-card editorial-interactive rise" :style="{ animationDelay: `${Math.min(index, 8) * 50}ms` }">
           <view class="outfit-info" @tap="expanded = expanded === item.id ? null : item.id">
             <view class="outfit-heading">
               <text class="outfit-name">{{ item.name || '未命名搭配' }}</text>
-              <text class="outfit-meta">{{ item.itemIds.length }} 件单品 · {{ expanded === item.id ? '收起详情' : '展开详情' }}</text>
+              <text class="outfit-meta">{{ item.itemIds.length }} 件单品</text>
               <view class="outfit-preview">
                 <view v-for="id in item.itemIds.slice(0, 3)" :key="id" class="preview-image">
-                  <PrivateImage v-if="clothingImage(id)" :src="clothingImage(id)" :alt="clothingName(id)" />
+                  <PrivateImage thumb v-if="clothingImage(id)" :src="clothingImage(id)" :alt="clothingName(id)" />
                   <view v-else class="photo-empty"><text>{{ clothesById.has(id) ? '未添加照片' : '衣物暂不可用' }}</text></view>
                 </view>
               </view>
-              <text class="summary">{{ item.itemIds.slice(0, 3).map(clothingName).join('、') }}{{ item.itemIds.length > 3 ? '…' : '' }}</text>
             </view>
             <text class="expand-mark">{{ expanded === item.id ? '−' : '＋' }}</text>
           </view>
           <view v-if="expanded === item.id" class="details">
             <view v-for="id in item.itemIds" :key="id" class="detail-item">
               <view class="detail-image">
-                <PrivateImage v-if="clothingImage(id)" :src="clothingImage(id)" :alt="clothingName(id)" />
+                <PrivateImage thumb v-if="clothingImage(id)" :src="clothingImage(id)" :alt="clothingName(id)" />
                 <view v-else class="photo-empty"><text>{{ clothesById.has(id) ? '未添加照片' : '衣物暂不可用' }}</text></view>
               </view>
               <view class="detail-copy">
@@ -209,19 +245,24 @@ function remove(item: Outfit) {
             <text v-if="!item.itemIds.length" class="hint">这套搭配暂无单品，可编辑后补充。</text>
           </view>
           <view class="card-actions">
+            <button class="text-button" :disabled="locked || !!error" @tap.stop="wear(item)">今天穿这套</button>
             <button class="text-button" :disabled="locked || !!error" @tap.stop="openEditor(item)">编辑搭配</button>
             <button class="delete-button" :disabled="locked" @tap.stop="remove(item)">删除搭配</button>
           </view>
         </view>
       </view>
       <button v-if="hasMore" class="load-more" :disabled="locked" @tap="load(false)">{{ busy ? '加载中…' : `加载更多（${outfits.length} / ${total}）` }}</button>
-      <text v-else-if="outfits.length" class="privacy-note">已加载全部 {{ total }} 套搭配</text>
     </template>
+    <CalendarView v-else-if="seg === 'calendar'" />
+    <ScenesView v-else-if="seg === 'scenes'" />
+    <PlansView v-else-if="seg === 'plans'" />
+    <PackingView v-else-if="seg === 'packing'" />
+    <ShareView v-else-if="seg === 'share'" @accepted="seg = 'outfits'; refreshBadge(); load()" />
   </view>
 </template>
 
 <style scoped>
-.outfits-screen { --muted:#68716b; color:var(--ink); background:var(--canvas); padding:24px 16px calc(32px + env(safe-area-inset-bottom)); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; font-size:14px; line-height:1.5; }
+.outfits-screen { color:var(--ink); background:var(--canvas); padding:24px 16px calc(32px + env(safe-area-inset-bottom)); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; font-size:14px; line-height:1.5; }
 .toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:16px; }
 .count,.hint { color:var(--muted); font-size:12px; line-height:20px; font-variant-numeric:tabular-nums; }
 .create-button { width:auto; margin:0; min-width:44px; min-height:48px; line-height:48px; padding:0 16px; border-radius:var(--radius-sm); background:var(--brand); color:var(--surface); font-size:14px; font-weight:500; }
@@ -275,7 +316,7 @@ function remove(item: Outfit) {
 .picker-scroll { height:420px; }
 .picker-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:4px; }
 .pick-item { box-sizing:border-box; width:100%; min-width:0; min-height:44px; margin:0; padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); text-align:left; line-height:1.5; }
-.pick-item.chosen { border-color:#9db5a7; background:#edf2ee; }
+.pick-item.chosen { border-color:var(--line-strong); background:var(--brand-soft); }
 .pick-image { width:100%; aspect-ratio:4 / 5; position:relative; overflow:hidden; border-radius:4px; background:var(--canvas); }
 .pick-name { display:block; margin-top:12px; color:var(--ink); font-size:14px; line-height:24px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .pick-meta { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:4px; }

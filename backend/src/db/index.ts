@@ -10,9 +10,13 @@ mkdirSync(dirname(dbPath), { recursive: true });
 
 const sqlite = new Database(dbPath);
 sqlite.pragma("journal_mode = WAL");
+sqlite.pragma("synchronous = NORMAL");
 sqlite.pragma("foreign_keys = ON");
 sqlite.pragma("busy_timeout = 5000");
 
 export const db = drizzle(sqlite, { schema });
-export function closeDatabase(): void { sqlite.close(); }
+export function closeDatabase(): void {
+  try { sqlite.pragma("optimize"); } catch { /* 优化失败不影响正常关闭 */ }
+  sqlite.close();
+}
 export { schema };

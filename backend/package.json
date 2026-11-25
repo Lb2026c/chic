@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "「穿对」M0 后端 — Express + SQLite + Drizzle + better-auth",
+  "description": "一橱晴好 后端 — Express + SQLite + Drizzle + better-auth",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -21,6 +21,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:backup": "tsx src/db/backup.ts",
     "db:seed": "tsx src/db/seed.ts",
+    "assets:cleanup": "tsx src/db/cleanup-assets.ts",
     "test": "tsx --test tests/*.test.ts",
     "db:studio": "drizzle-kit studio",
     "setup": "npm run auth:generate && npm run db:push && npm run db:seed"

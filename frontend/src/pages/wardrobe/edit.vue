@@ -3,11 +3,16 @@ import { onLoad, onShow } from "@dcloudio/uni-app";
 import { computed, ref, watch } from "vue";
 import PrivateImage from "../../components/PrivateImage.vue";
 import type { ClothingInput } from "../../services/wardrobe";
-import { createItem, getItem, updateItem } from "../../services/wardrobe";
+import { createItem, findDuplicates, getItem, listItemOutfits, setItemState, updateItem, type ItemOutfit } from "../../services/wardrobe";
+import { getItemWear, type ItemWearStats } from "../../services/calendar";
 import { uploadImage } from "../../services/assets";
+import { getItemCombos, type ItemCombos } from "../../services/insights";
+import { careTip } from "../../utils/care";
+import ItemThumb from "../../components/ItemThumb.vue";
 import { ApiError } from "../../services/http";
 import { useSessionStore } from "../../stores/session";
-import { switchTab, toast } from "../../utils/navigation";
+import { askImageSource, explainPickError, pickImages } from "../../utils/pickImage";
+import { go, switchTab, toast } from "../../utils/navigation";
 import UiIcon from "../../components/UiIcon.vue";
 
 const session = useSessionStore();
@@ -17,6 +22,14 @@ const id = ref<number | null>(null);
 const category = ref("top"); const subCategory = ref(""); const colorName = ref(""); const material = ref(""); const brand = ref(""); const styleText = ref(""); const selectedSeasons = ref<string[]>([]); const imageUrl = ref(""); const originalImageUrl = ref(""); const busy = ref(false);
 const imageChanged = ref(false); const pendingImagePath = ref(""); const pendingImageType = ref(""); const uploadError = ref("");
 const error = ref(""); const unauthorized = ref(false); const loaded = ref(false); const saved = ref(false);
+const choosing = ref(false);
+const wear = ref<ItemWearStats | null>(null);
+const itemLaundry = ref(false);
+const itemStored = ref(false);
+const stateBusy = ref(false);
+const usedIn = ref<ItemOutfit[]>([]);
+const combos = ref<ItemCombos | null>(null);
+const care = computed(() => careTip(material.value, subCategory.value));
 const quickStyles = ["简约", "通勤", "休闲", "运动", "复古", "优雅"];
 const styleTags = computed(() => [...new Set(styleText.value.split(/[，,、]/).map((tag) => tag.trim()).filter(Boolean))]);
 function toggleStyle(value: string) {
@@ -30,7 +43,7 @@ function clear() {
   generation++; category.value = "top"; subCategory.value = ""; colorName.value = ""; material.value = ""; brand.value = "";
   styleText.value = ""; selectedSeasons.value = []; imageUrl.value = ""; originalImageUrl.value = ""; imageChanged.value = false;
   pendingImagePath.value = ""; pendingImageType.value = ""; uploadError.value = ""; busy.value = false; loaded.value = false;
-  error.value = ""; unauthorized.value = false; saved.value = false;
+  error.value = ""; unauthorized.value = false; saved.value = false; usedIn.value = []; combos.value = null; wear.value = null; itemLaundry.value = false; itemStored.value = false;
 }
 watch(() => session.user?.id, () => { clear(); if (session.user && id.value === null) loaded.value = true; }, { flush: "sync" });
 onLoad((query) => {
@@ -55,8 +68,55 @@ async function load() {
     category.value = item.category; subCategory.value = item.subCategory || ""; colorName.value = item.colorName || "";
     material.value = item.material || ""; brand.value = item.brand || ""; styleText.value = (item.styleTags || []).join("、"); selectedSeasons.value = [...(item.seasons || [])];
     imageUrl.value = item.imageUrl || item.thumbUrl || ""; originalImageUrl.value = imageUrl.value; loaded.value = true;
+    itemLaundry.value = Boolean(item.laundry); itemStored.value = Boolean(item.stored);
+    void loadUsage(request);
+    void loadCombos(request);
+    void loadWear(request);
   } catch (e) { if (request === generation) fail(e); }
   finally { if (request === generation) busy.value = false; }
+}
+// 这件衣物出现在哪些搭配里；只是辅助信息，失败时不影响编辑
+async function loadUsage(request: number) {
+  if (!id.value) return;
+  try {
+    const result = await listItemOutfits(id.value);
+    if (request === generation) usedIn.value = result.outfits;
+  } catch { if (request === generation) usedIn.value = []; }
+}
+// 穿过几次、最近一次是哪天；同样只是辅助信息
+async function loadWear(request: number) {
+  if (!id.value) return;
+  try {
+    const result = await getItemWear(id.value);
+    if (request === generation) wear.value = result;
+  } catch { if (request === generation) wear.value = null; }
+}
+const wearText = computed(() => {
+  const value = wear.value;
+  if (!value) return "";
+  if (!value.count) return "还没穿过";
+  const when = value.daysAgo === 0 ? "今天" : value.daysAgo === 1 ? "昨天" : `${value.daysAgo} 天前`;
+  return `穿过 ${value.count} 次，最近一次是${when}`;
+});
+// 待洗 / 收纳中：暂时不参与推荐，但仍在衣橱里。点一下立即生效，不需要点“保存”
+async function toggleState(kind: "laundry" | "stored") {
+  if (!id.value || stateBusy.value || busy.value) return;
+  const next = kind === "laundry" ? !itemLaundry.value : !itemStored.value;
+  stateBusy.value = true;
+  try {
+    await setItemState([id.value], { [kind]: next });
+    if (kind === "laundry") itemLaundry.value = next; else itemStored.value = next;
+    toast(next ? (kind === "laundry" ? "已标为待洗，推荐时会先不用" : "已收起，推荐时会先不用") : (kind === "laundry" ? "洗好了，可以重新推荐" : "已取出"));
+  } catch (e) { toast(e instanceof Error ? e.message : "操作失败，请重试"); }
+  finally { stateBusy.value = false; }
+}
+// 这件衣物能搭出几套；同样只是辅助信息
+async function loadCombos(request: number) {
+  if (!id.value) return;
+  try {
+    const result = await getItemCombos(id.value);
+    if (request === generation) combos.value = result;
+  } catch { if (request === generation) combos.value = null; }
 }
 function toggleSeason(value: string) { if (!busy.value) selectedSeasons.value = selectedSeasons.value.includes(value) ? selectedSeasons.value.filter((v) => v !== value) : [...selectedSeasons.value, value]; }
 function imageFailureMessage(e: unknown) {
@@ -72,42 +132,58 @@ async function uploadPending(request = generation) {
     if (request !== generation) return;
     imageUrl.value = asset.url; imageChanged.value = true;
     pendingImagePath.value = ""; pendingImageType.value = ""; uploadError.value = "";
-    toast("照片已上传");
+    // 颜色还没填时，先按照片猜一个，用户可以改
+    const guessed = !colorName.value.trim() && asset.colorName ? asset.colorName : "";
+    if (guessed) colorName.value = guessed;
+    toast(guessed ? `照片已上传，颜色先填了“${guessed}”，不对可以改` : "照片已上传");
   } catch (e) {
     if (request === generation) { uploadError.value = imageFailureMessage(e); toast(uploadError.value); }
   } finally { if (request === generation) busy.value = false; }
 }
-function chooseImage() {
-  if (busy.value || saved.value || !loaded.value || !session.user || unauthorized.value) return;
-  busy.value = true;
+async function chooseImage() {
+  if (busy.value || choosing.value || saved.value || !loaded.value || !session.user || unauthorized.value) return;
+  const source = await askImageSource();
+  if (!source) return;
   const request = generation;
-  uni.chooseImage({
-    count: 1, sizeType: ["compressed"], sourceType: ["album", "camera"],
-    success: ({ tempFilePaths, tempFiles }) => {
-      if (request !== generation) return;
-      const path = tempFilePaths[0];
-      const file = Array.isArray(tempFiles) ? tempFiles[0] : undefined;
-      if (!path) { busy.value = false; uploadError.value = "没有取得所选照片，请重新选择。"; return; }
-      pendingImagePath.value = path;
-      pendingImageType.value = (file as { type?: string } | undefined)?.type || "image/jpeg";
-      uploadError.value = ""; imageUrl.value = path; imageChanged.value = true;
-      busy.value = false;
-      void uploadPending(request);
-    },
-    fail: (e) => {
-      if (request !== generation) return;
-      busy.value = false;
-      const message = e instanceof Error ? e.message : String((e as { errMsg?: string } | undefined)?.errMsg || "");
-      if (/cancel|取消/i.test(message)) return;
-      uploadError.value = imageFailureMessage(e);
-      toast(uploadError.value);
-    },
-  });
+  choosing.value = true;
+  try {
+    const [file] = await pickImages(source, 1);
+    if (request !== generation) return;
+    if (!file) { uploadError.value = "没有取得所选照片，请重新选择。"; return; }
+    pendingImagePath.value = file.path; pendingImageType.value = file.type;
+    uploadError.value = ""; imageUrl.value = file.path; imageChanged.value = true;
+    choosing.value = false;
+    void uploadPending(request);
+  } catch (e) {
+    if (request !== generation) return;
+    const message = await explainPickError(e, source);
+    if (message) { uploadError.value = message; toast("没能打开，原因在照片下方"); }
+  } finally { choosing.value = false; }
 }
 function discardPendingImage() {
   if (busy.value || saved.value || !pendingImagePath.value) return;
   pendingImagePath.value = ""; pendingImageType.value = ""; uploadError.value = "";
   imageUrl.value = originalImageUrl.value; imageChanged.value = false;
+}
+function ask(title: string, content: string, confirmText: string, cancelText: string): Promise<boolean> {
+  return new Promise((resolve) => uni.showModal({ title, content, confirmText, cancelText, success: (result) => resolve(result.confirm), fail: () => resolve(false) }));
+}
+// 新增衣物前先查重：只提示不拦截；查询失败时不影响保存。返回 false 表示用户不保存了。
+async function confirmNotDuplicate(payload: ClothingInput): Promise<boolean> {
+  let found: Awaited<ReturnType<typeof findDuplicates>>;
+  try {
+    found = await findDuplicates({
+      category: payload.category, subCategory: payload.subCategory || undefined, colorName: payload.colorName || undefined,
+      brand: payload.brand || undefined, imageUrl: payload.imageUrl?.startsWith("/api/") ? payload.imageUrl : undefined,
+    });
+  } catch { return true; }
+  if (!found.length) return true;
+  const label = (value: string) => categories.find((option) => option.key === value)?.label || value;
+  const lines = found.slice(0, 3).map(({ item, reasons }) => `· ${[item.subCategory || label(item.category), item.colorName].filter(Boolean).join(" ")}（${reasons.join("、")}）`);
+  const more = found.length > 3 ? `\n另有 ${found.length - 3} 件相似` : "";
+  const keep = await ask("可能重复", `衣橱里已有相似的衣物：\n${lines.join("\n")}${more}\n仍要保存吗？`, "仍然保存", "去看看");
+  if (!keep) go(`pages/wardrobe/edit?id=${found[0].item.id}`);
+  return keep;
 }
 async function submit() {
   if (busy.value || saved.value || !loaded.value || !session.user || unauthorized.value) return;
@@ -121,6 +197,10 @@ async function submit() {
   };
   const request = generation; busy.value = true; error.value = "";
   try {
+    if (!id.value) {
+      const proceed = await confirmNotDuplicate(payload);
+      if (request !== generation || !proceed) return;
+    }
     if (id.value) await updateItem(id.value, payload); else await createItem(payload);
     if (request !== generation) return;
     saved.value = true; toast(id.value ? "衣物已更新" : "衣物已添加");
@@ -153,6 +233,10 @@ async function submit() {
           </template>
         </button>
         <button v-if="imageUrl" class="text-button photo-replace" :disabled="busy || saved" @tap="chooseImage">更换照片</button>
+        <view v-if="uploadError && !pendingImagePath" class="pick-error" role="alert">
+          <text class="upload-status">{{ uploadError }}</text>
+          <view class="upload-buttons"><button class="text-button" :disabled="busy" @tap="uploadError = ''">知道了</button></view>
+        </view>
         <view v-if="pendingImagePath" class="upload-actions">
           <text class="upload-status">{{ uploadError || '照片待上传' }}</text>
           <view class="upload-buttons">
@@ -222,6 +306,50 @@ async function submit() {
           <text class="field-help">用逗号或顿号分隔，最多 12 个标签，每个不超过 32 字。</text>
         </view>
       </view>
+      <view v-if="id" class="form-section">
+        <view class="section-heading">
+          <text class="section-title">穿着</text>
+          <text class="optional">{{ wearText }}</text>
+        </view>
+        <view class="state-row">
+          <button class="fx-chip" :class="{ on: itemLaundry }" :aria-pressed="itemLaundry" :disabled="stateBusy" @tap="toggleState('laundry')">{{ itemLaundry ? '洗好了' : '标为待洗' }}</button>
+          <button class="fx-chip" :class="{ on: itemStored }" :aria-pressed="itemStored" :disabled="stateBusy" @tap="toggleState('stored')">{{ itemStored ? '取出来' : '收起来' }}</button>
+        </view>
+        <text v-if="itemLaundry || itemStored" class="field-help">{{ itemLaundry ? '待洗' : '收纳中' }}的衣物暂时不会出现在推荐里。</text>
+      </view>
+      <view v-if="id && usedIn.length" class="form-section">
+        <view class="section-heading">
+          <text class="section-title">出现在搭配里</text>
+          <text class="optional">{{ usedIn.length }} 套</text>
+        </view>
+        <view v-for="entry in usedIn" :key="entry.id" class="used-row"><text class="used-name">{{ entry.name || `搭配 ${entry.id}` }}</text></view>
+        <text class="field-help">归档这件衣物前，需要先把它从这些搭配里移出。</text>
+      </view>
+      <view v-if="id && combos?.supported" class="form-section">
+        <view class="section-heading">
+          <text class="section-title">能怎么搭</text>
+          <text class="optional">{{ combos.total ? `${combos.total} 套` : '暂时搭不出' }}</text>
+        </view>
+        <text v-if="combos.tag === 'universal'" class="tip-line">万能单品：在同类里最好搭，可以多穿。</text>
+        <text v-else-if="combos.tag === 'island'" class="tip-line">孤岛单品：和现有衣物都搭不出整套，考虑补一件能搭的。</text>
+        <view v-for="(sample, index) in combos.samples" :key="index" class="combo-row">
+          <ItemThumb v-for="piece in sample.items" :key="piece.id" :item="piece" :width="44" />
+          <text v-if="sample.saved" class="combo-saved">已保存过</text>
+        </view>
+        <text v-if="!combos.total" class="field-help">给更多衣物填上颜色，这里才会有结果。</text>
+        <text v-else-if="combos.unsaved" class="field-help">还有 {{ combos.unsaved }} 套没保存过的搭法，可以去“搭配”里试试。</text>
+        <button class="text-button guide-link" @tap="go(`pages/guide/index?item=${id}`)">用“今天穿什么”围绕这件搭</button>
+      </view>
+      <view v-if="id && care" class="form-section">
+        <view class="section-heading">
+          <text class="section-title">保养提示</text>
+          <text class="optional">{{ care.name }}</text>
+        </view>
+        <view class="care-row"><text class="care-key">清洗</text><text class="care-val">{{ care.wash }}</text></view>
+        <view class="care-row"><text class="care-key">晾干</text><text class="care-val">{{ care.dry }}</text></view>
+        <view class="care-row"><text class="care-key">收纳</text><text class="care-val">{{ care.store }}</text></view>
+        <text class="field-help">以衣物自带的洗涤标签为准。</text>
+      </view>
       <view class="save-area">
         <button class="save-button" :disabled="busy || saved" @tap="submit">
           {{ busy ? '请稍候…' : saved ? '已保存' : id ? '保存修改' : '保存衣物' }}
@@ -233,7 +361,7 @@ async function submit() {
 </template>
 
 <style scoped>
-.form-screen { --muted:#68716b; color:var(--ink); background:var(--canvas); padding:24px 16px calc(32px + env(safe-area-inset-bottom)); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; font-size:14px; line-height:1.5; }
+.form-screen { color:var(--ink); background:var(--canvas); padding:24px 16px calc(32px + env(safe-area-inset-bottom)); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; font-size:14px; line-height:1.5; }
 .form-section { margin-top:16px; padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
 .section-heading { display:flex; align-items:center; gap:8px; margin-bottom:16px; }
 .section-title { color:var(--ink); font-size:18px; line-height:28px; font-weight:500; }
@@ -257,13 +385,16 @@ async function submit() {
 .required { margin-left:4px; color:var(--muted); font-size:12px; font-weight:400; }
 .chips { display:flex; flex-wrap:wrap; gap:8px; }
 .chip { width:auto; margin:0; min-width:44px; min-height:44px; line-height:44px; padding:0 16px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface); color:var(--muted); font-size:14px; }
-.chip.chosen { border-color:#bfcfc5; background:#e8efeb; color:var(--brand); font-weight:500; }
+.chip.chosen { border-color:var(--line-strong); background:var(--brand-soft); color:var(--brand); font-weight:500; }
 .season-chip { min-width:56px; }
 .style-chips { margin-bottom:16px; }
 .input { box-sizing:border-box; width:100%; height:48px; padding:0 12px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--canvas); color:var(--ink); font-size:16px; }
 .inline-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .inline-fields > view { min-width:0; }
 .field-help { display:block; margin-top:8px; color:var(--muted); font-size:12px; line-height:20px; }
+.used-row { min-height:44px; display:flex; align-items:center; }
+.used-row + .used-row { border-top:1px solid var(--line); }
+.used-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink); font-size:14px; }
 .save-area { margin-top:24px; padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
 .save-button { width:100%; margin:0; min-height:48px; line-height:48px; border-radius:var(--radius-sm); background:var(--brand); color:var(--surface); font-size:16px; font-weight:500; }
 .form-screen :deep(button),.form-screen :deep(input) { font-family:inherit; }
@@ -271,4 +402,15 @@ async function submit() {
 .form-screen :deep(button[disabled]) { opacity:0.55; }
 @media (min-width:768px) { .form-screen { padding-left:24px; padding-right:24px; } .photo-box { width:60%; max-width:480px; } }
 @media (max-width:360px) { .inline-fields { grid-template-columns:1fr; gap:16px; } }
+.tip-line { display:block; margin-bottom:12px; color:var(--secondary); font-size:14px; line-height:22px; }
+.combo-row { display:flex; align-items:center; gap:8px; padding:8px 0; }
+.combo-row + .combo-row { border-top:1px solid var(--line); }
+.combo-saved { margin-left:auto; color:var(--muted); font-size:12px; }
+.care-row { display:flex; gap:16px; padding:8px 0; }
+.care-row + .care-row { border-top:1px solid var(--line); }
+.care-key { flex:none; width:36px; color:var(--muted); font-size:14px; }
+.care-val { min-width:0; flex:1; color:var(--ink); font-size:14px; line-height:22px; }
+.guide-link { margin-top:8px; padding-left:0; }
+.state-row { display:flex; gap:8px; margin-top:12px; }
+.pick-error { margin-top:12px; padding:12px; border:1px solid #d9b9ae; border-radius:var(--radius-sm); background:#fbf3f0; }
 </style>

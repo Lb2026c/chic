@@ -1,10 +1,10 @@
 {
-  "description": "穿对微信小程序，本地编译结果位于 miniprogram/。",
+  "description": "一橱晴好微信小程序，本地编译结果位于 miniprogram/。",
   "miniprogramRoot": "miniprogram/",
   "srcMiniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",
   "appid": "wxf9603639f22e48ab",
-  "projectname": "穿对",
+  "projectname": "一橱晴好",
   "setting": {
     "urlCheck": true,
     "es6": true,

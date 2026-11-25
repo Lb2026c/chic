@@ -1,6 +1,6 @@
 import type { Outfit, PageResult } from "../types/api";
 import { apiRequest } from "./http";
-export const listOutfits = (page = 1, pageSize = 50) => apiRequest<PageResult<Outfit>>(`/outfits?page=${page}&pageSize=${pageSize}`);
+export const listOutfits = (page = 1, pageSize = 50) => apiRequest<PageResult<Outfit>>(`/outfits?page=${page}&pageSize=${pageSize}`, { cache: true });
 export const saveOutfit = (itemIds: number[], name: string, sceneId?: number) => apiRequest<Outfit>("/outfits", { method: "POST", data: { itemIds, name, ...(sceneId === undefined ? {} : { sceneId }), visibility: 1 } });
 export type OutfitPatch = Partial<Pick<Outfit, "itemIds" | "sceneId">> & { name?: string };
 export const getOutfit = (id: number) => apiRequest<Outfit>(`/outfits/${id}`);

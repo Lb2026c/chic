@@ -1,13 +1,25 @@
+import type { IncomingHttpHeaders } from "node:http";
 import type { NextFunction, Request, Response } from "express";
 import { auth, type Session } from "../auth.js";
 import { asyncHandler } from "../lib/async-handler.js";
 import { unauthorized } from "../lib/errors.js";
+import { bearerToken, sessionFromToken } from "../lib/token-session.js";
+
+/**
+ * 找出这次请求是谁：带了小程序令牌（Authorization: Bearer wx_…）就只认令牌，令牌无效就是未登录，
+ * 不会再退回 Cookie；否则走 better-auth 的 Cookie 会话。
+ */
+export async function resolveSession(headers: IncomingHttpHeaders): Promise<Session | null> {
+  const token = bearerToken(headers.authorization);
+  if (token) return (sessionFromToken(token) as unknown as Session | null) ?? null;
+  return (await auth.api.getSession({ headers })) as Session | null;
+}
 
 export const requireAuth = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-  const session = await auth.api.getSession({ headers: req.headers });
+  const session = await resolveSession(req.headers);
   if (!session) {
     throw unauthorized();
   }
-  res.locals.session = session as Session;
+  res.locals.session = session;
   next();
 });

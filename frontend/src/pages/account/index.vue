@@ -1,22 +1,41 @@
 <script setup lang="ts">
+import { onShow } from "@dcloudio/uni-app";
 import { computed, ref, watch } from "vue";
+import { getComfort, type Comfort } from "../../services/activity";
 import { useSessionStore } from "../../stores/session";
 import { toast } from "../../utils/navigation";
+import { wechatAvailable } from "../../services/auth";
+import ReminderCard from "../../components/ReminderCard.vue";
 
 const session = useSessionStore();
+const comfort = ref<Comfort | null>(null);
+const comfortText = computed(() => {
+  const value = comfort.value;
+  if (!value) return "";
+  if (value.samples < value.needed) return `在“搭配”里记下“今天穿这套”，第二天告诉我冷不冷、热不热。再记 ${value.needed - value.samples} 次，推荐就会按你的冷热感觉调整。`;
+  if (value.offset === 0) return `已根据你最近 ${value.samples} 次的反馈校准：你的冷热感觉和天气预报基本一致。`;
+  return `已根据你最近 ${value.samples} 次的反馈校准：你比较${value.offset < 0 ? "怕冷" : "怕热"}，推荐时会把温度按 ${value.offset > 0 ? "+" : ""}${value.offset}° 来算。`;
+});
+async function loadComfort() {
+  if (!session.user) { comfort.value = null; return; }
+  try { comfort.value = await getComfort(); } catch { comfort.value = null; }
+}
+onShow(() => { void loadComfort(); });
+const canWechat = wechatAvailable();
 const mode = ref<"login" | "register">("login");
 const name = ref("");
 const email = ref("");
 const password = ref("");
 const sending = ref(false);
-const action = ref<"submit" | "guest" | "logout" | null>(null);
+const action = ref<"submit" | "guest" | "logout" | "wechat" | null>(null);
 const authForm = ref(false);
 const formError = ref("");
 const isSignedIn = computed(() => !!session.user);
 const pending = computed(() => sending.value || session.loading);
 const isGuest = computed(() => !!session.user?.isAnonymous);
 const displayName = computed(() => isGuest.value ? "游客" : session.user?.name || "用户");
-const displayEmail = computed(() => isGuest.value ? "" : session.user?.email || "");
+// 微信登录的账号没有真实邮箱，后台用的是占位地址，不要显示出来
+const displayEmail = computed(() => (isGuest.value || /@wechat\.invalid$/.test(session.user?.email ?? "") ? "" : session.user?.email || ""));
 function friendlyError(value: unknown) {
   const message = value instanceof Error ? value.message : typeof value === "string" ? value : "";
   if (/invalid email or password|invalid.*(password|credential)|incorrect.*(password|credential)|user not found|wrong password|invalid_credentials/i.test(message)) return "邮箱或密码不正确，请检查后重试";
@@ -29,10 +48,17 @@ function friendlyError(value: unknown) {
   return /[\u4e00-\u9fff]/.test(message) ? message : "暂时无法完成操作，请稍后重试";
 }
 watch(mode, () => { formError.value = ""; });
-watch(() => session.user?.id, () => { password.value = ""; formError.value = ""; authForm.value = false; });
+watch(() => session.user?.id, () => { password.value = ""; formError.value = ""; authForm.value = false; void loadComfort(); });
 function openAuth(nextMode: "login" | "register") {
   if (pending.value) return;
   mode.value = nextMode; authForm.value = true; formError.value = "";
+}
+async function wechat() {
+  if (pending.value) return;
+  sending.value = true; action.value = "wechat"; formError.value = "";
+  try { await session.loginWithWechat(); toast("已用微信登录"); }
+  catch (e) { formError.value = friendlyError(e); }
+  finally { sending.value = false; action.value = null; }
 }
 async function guest() {
   if (pending.value) return;
@@ -74,8 +100,9 @@ async function logout() {
         <view class="profile-top"><view class="avatar" aria-hidden="true">{{ displayName.slice(0, 1) }}</view><view class="profile-copy"><text class="profile-name">{{ displayName }}</text><text class="account-type">{{ isGuest ? '游客账号' : '已登录' }}</text></view></view>
         <text v-if="displayEmail" class="account-email">{{ displayEmail }}</text>
       </view>
-      <view v-if="isGuest" class="upgrade-card"><text class="section-title">保存游客衣橱</text><text class="section-sub">登录或注册，将当前游客的衣物、图片和已保存搭配转入账号</text><button class="primary-button" :disabled="pending" @tap="openAuth('login')">登录已有账号</button><button class="secondary-button" :disabled="pending" @tap="openAuth('register')">注册账号</button></view>
-      <text class="privacy-note">衣物、图片和搭配仅当前账号可见</text>
+      <view v-if="comfort" class="comfort"><text class="comfort-title">冷热感觉</text><text class="comfort-text">{{ comfortText }}</text></view>
+      <view v-if="isGuest" class="upgrade-card"><text class="section-title">保存游客衣橱</text><text class="section-sub">登录或注册，将当前游客的衣物、图片和已保存搭配转入账号</text><button v-if="canWechat" class="primary-button" :disabled="pending" :loading="action === 'wechat'" @tap="wechat">{{ action === 'wechat' ? '正在登录…' : '用微信登录并保存' }}</button><button :class="canWechat ? 'secondary-button' : 'primary-button'" :disabled="pending" @tap="openAuth('login')">登录已有账号</button><button class="secondary-button" :disabled="pending" @tap="openAuth('register')">注册账号</button></view>
+      <ReminderCard v-if="!isGuest" />
       <button class="secondary-button logout-button" :disabled="pending" :loading="action === 'logout'" @tap="logout">{{ action === 'logout' ? '正在退出…' : '退出登录' }}</button>
     </template>
     <template v-else>
@@ -89,7 +116,7 @@ async function logout() {
         <text v-if="formError" class="error-message" role="alert">{{ formError }}</text>
         <button class="primary-button" :disabled="pending" :loading="action === 'submit'" @tap="submit">{{ action === 'submit' ? mode === 'login' ? '正在登录…' : '正在注册…' : mode === 'login' ? '登录' : '注册账号' }}</button>
       </view>
-      <template v-if="!session.user"><button class="guest-button" :disabled="pending" :loading="action === 'guest'" @tap="guest">{{ action === 'guest' ? '正在进入…' : '使用游客衣橱' }}</button><text class="privacy-note">可录入衣物、保存搭配，之后登录或注册可转入账号</text></template>
+      <template v-if="!session.user"><button v-if="canWechat" class="primary-button wechat-button" :disabled="pending" :loading="action === 'wechat'" @tap="wechat">{{ action === 'wechat' ? '正在登录…' : '微信一键登录' }}</button><button class="guest-button" :disabled="pending" :loading="action === 'guest'" @tap="guest">{{ action === 'guest' ? '正在进入…' : '使用游客衣橱' }}</button><text class="privacy-note">可录入衣物、保存搭配，之后登录或注册可转入账号</text></template>
       <button v-else class="text-button" :disabled="pending" @tap="authForm = false; formError = ''; password = ''">返回账号</button>
     </template>
   </view>
@@ -108,11 +135,11 @@ async function logout() {
 .profile-top { display: flex; align-items: center; gap: 12px; }
 .avatar { flex-shrink: 0; width: 44px; height: 44px; display: flex; justify-content: center; align-items: center; border-radius: var(--radius-sm, 8px); background: var(--canvas); color: var(--brand); font-size: 16px; font-weight: 500; }
 .profile-copy { min-width: 0; }
-.profile-name { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.profile-name { display: block; font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }
 .account-type { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 20px; }
 .account-email { display: block; margin-top: 12px; color: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
 .upgrade-card { margin-top: 12px; }
-.section-title { display: block; font-size: 16px; font-weight: 600; line-height: 24px; }
+.section-title { display: block; font-size: 16px; font-weight: 500; line-height: 24px; }
 .section-sub { display: block; margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 24px; }
 button { margin: 0; box-sizing: border-box; font-family: inherit; letter-spacing: 0; }
 button::after { border: 0; }
@@ -133,4 +160,8 @@ button[disabled] { opacity: .6; }
 .error-message { display: block; margin-top: 12px; padding: 12px; border-radius: var(--radius-sm, 8px); background: #fff1ed; color: #8c3e29; font-size: 14px; line-height: 24px; }
 .switch-note { display: block; margin-top: 16px; color: var(--muted); font-size: 14px; line-height: 24px; }
 .privacy-note { display: block; margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 20px; }
+.comfort { margin-top: 12px; padding: 16px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.comfort-title { display: block; font-size: 16px; font-weight: 600; line-height: 24px; }
+.comfort-text { display: block; margin-top: 4px; color: var(--secondary); font-size: 14px; line-height: 22px; }
+.wechat-button { margin-top: 12px; }
 </style>

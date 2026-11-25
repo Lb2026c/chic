@@ -1,10 +1,10 @@
 import { betterAuth } from "better-auth";
-import { eq } from "drizzle-orm";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { anonymous } from "better-auth/plugins";
 import { db } from "./db/index.js";
 import * as schema from "./db/schema.js";
 import { env } from "./env.js";
+import { moveUserData } from "./lib/link-account.js";
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "sqlite", schema }),
@@ -21,16 +21,15 @@ export const auth = betterAuth({
     updateAge: 60 * 60 * 24,
   },
   rateLimit: { enabled: env.NODE_ENV !== "test", window: 60, max: 60 },
+  // 仅在确有可信反向代理时才读取 XFF；直连时信任它会让客户端伪造 IP 绕过限流
+  ...(env.TRUST_PROXY > 0 ? { advanced: { ipAddress: { ipAddressHeaders: ["x-forwarded-for"] } } } : {}),
   plugins: [anonymous({
     onLinkAccount: async ({ anonymousUser, newUser }) => {
       const previousId = anonymousUser.user.id;
       const nextId = newUser.user.id;
       if (previousId === nextId || newUser.user.isAnonymous) return;
-      db.transaction((tx) => {
-        for (const table of [schema.clothingItem, schema.outfit, schema.outfitScore, schema.uploadAsset]) {
-          tx.update(table).set({ userId: nextId }).where(eq(table.userId, previousId)).run();
-        }
-      });
+      // better-auth 随后会删除游客账号，外键是级联删除：迁移逻辑见 moveUserData，新增带 user_id 的表要同步加到那里。
+      moveUserData(previousId, nextId);
     },
   })],
 });

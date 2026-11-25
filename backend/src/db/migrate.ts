@@ -30,5 +30,32 @@ const transaction = sqlite.transaction(() => {
     if (!exists("upload_asset")) sqlite.exec(readFileSync(resolve("src/db/migrations/0001_upload_asset.sql"), "utf8"));
     sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0001_upload_asset", Date.now());
   }
+  if (!applied.get("0002_clothing_indexes")) {
+    sqlite.exec(readFileSync(resolve("src/db/migrations/0002_clothing_indexes.sql"), "utf8"));
+    sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0002_clothing_indexes", Date.now());
+  }
+  if (!applied.get("0003_outfit_item")) {
+    sqlite.exec(readFileSync(resolve("src/db/migrations/0003_outfit_item.sql"), "utf8"));
+    sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0003_outfit_item", Date.now());
+  }
+  if (!applied.get("0004_features")) {
+    const columns = sqlite.prepare("PRAGMA table_info(clothing_item)").all() as Array<{ name: string }>;
+    if (!columns.some((column) => column.name === "laundry")) sqlite.exec("ALTER TABLE clothing_item ADD COLUMN laundry INTEGER NOT NULL DEFAULT 0");
+    if (!columns.some((column) => column.name === "stored")) sqlite.exec("ALTER TABLE clothing_item ADD COLUMN stored INTEGER NOT NULL DEFAULT 0");
+    sqlite.exec(readFileSync(resolve("src/db/migrations/0004_features.sql"), "utf8"));
+    sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0004_features", Date.now());
+  }
+  if (!applied.get("0005_outfit_user_index")) {
+    sqlite.exec(readFileSync(resolve("src/db/migrations/0005_outfit_user_index.sql"), "utf8"));
+    sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0005_outfit_user_index", Date.now());
+  }
+  if (!applied.get("0006_user_pref")) {
+    sqlite.exec(readFileSync(resolve("src/db/migrations/0006_user_pref.sql"), "utf8"));
+    sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0006_user_pref", Date.now());
+  }
+  if (!applied.get("0007_reminder")) {
+    sqlite.exec(readFileSync(resolve("src/db/migrations/0007_reminder.sql"), "utf8"));
+    sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0007_reminder", Date.now());
+  }
 });
 try { transaction(); console.log("数据库迁移完成"); } finally { sqlite.close(); }
