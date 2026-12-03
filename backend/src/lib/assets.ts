@@ -1,3 +1,4 @@
+import { unlinkSync } from "node:fs";
 import { access, readFile, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { and, eq, inArray, lt, or } from "drizzle-orm";
@@ -5,6 +6,7 @@ import sharp from "sharp";
 import { db } from "../db/index.js";
 import { clothingItem, outfit, uploadAsset } from "../db/schema.js";
 import { env } from "../env.js";
+import { makeCutout } from "../services/cutout.js";
 import { badRequest, notFound } from "./errors.js";
 
 export const assetUrl = (id: string) => `/api/v1/assets/${id}`;
@@ -54,10 +56,47 @@ export function ensureThumbnail(fileName: string): Promise<string> {
   return job;
 }
 
+// ---- 抠图 ----
+
+/** 抠图 `<id>.cut.png`；抠不出来时留一个空的 `<id>.cut.none` 记号，下次不再重复计算。 */
+export const cutoutFileName = (fileName: string) => fileName.replace(/\.jpg$/, ".cut.png");
+const noCutoutFileName = (fileName: string) => fileName.replace(/\.jpg$/, ".cut.none");
+
+const cutoutJobs = new Map<string, Promise<string | null>>();
+/** 返回抠图的磁盘路径；这张图抠不出来返回 null。按需生成并缓存，同一张图并发请求只算一次。 */
+export function ensureCutout(fileName: string): Promise<string | null> {
+  const target = resolve(env.UPLOAD_DIR, cutoutFileName(fileName));
+  const marker = resolve(env.UPLOAD_DIR, noCutoutFileName(fileName));
+  const running = cutoutJobs.get(target);
+  if (running) return running;
+  const job = (async () => {
+    try { await access(target); return target; } catch { /* 还没有 */ }
+    try { await access(marker); return null; } catch { /* 也没算过 */ }
+    let source: Buffer;
+    try { source = await readFile(resolve(env.UPLOAD_DIR, fileName)); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") throw notFound("图片文件不存在"); throw error; }
+    const result = await makeCutout(source);
+    if (!result) { await writeFile(marker, ""); return null; }
+    await writeFile(target, result);
+    return target;
+  })().finally(() => cutoutJobs.delete(target));
+  cutoutJobs.set(target, job);
+  return job;
+}
+
 /** 删除原图和缩略图。缩略图删不掉不算错；原图文件已不存在也不算错，其他错误抛出。 */
 export async function removeAssetFiles(fileName: string): Promise<void> {
   await unlink(resolve(env.UPLOAD_DIR, thumbFileName(fileName))).catch(() => undefined);
+  await unlink(resolve(env.UPLOAD_DIR, cutoutFileName(fileName))).catch(() => undefined);
+  await unlink(resolve(env.UPLOAD_DIR, noCutoutFileName(fileName))).catch(() => undefined);
   await unlink(resolve(env.UPLOAD_DIR, fileName)).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+}
+
+export function removeAssetFilesSync(fileName: string): void {
+  try { unlinkSync(resolve(env.UPLOAD_DIR, thumbFileName(fileName))); } catch { /* 缩略图可以按需重建 */ }
+  try { unlinkSync(resolve(env.UPLOAD_DIR, cutoutFileName(fileName))); } catch { /* 抠图可以按需重建 */ }
+  try { unlinkSync(resolve(env.UPLOAD_DIR, noCutoutFileName(fileName))); } catch { /* 记号可以按需重建 */ }
+  try { unlinkSync(resolve(env.UPLOAD_DIR, fileName)); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
 }
 
 // ---- 引用与回收 ----
@@ -66,23 +105,26 @@ export async function removeAssetFiles(fileName: string): Promise<void> {
  * 衣物被永久删除后，若图片已不再被本人的任何衣物或搭配引用，就删除文件和资产记录。
  * 仍被引用、不是本系统资产、文件已丢失都视为正常情况，不抛错（删除衣物本身不应因清理图片而失败）。
  */
-export async function releaseAssetIfUnused(userId: string, url: string | null | undefined): Promise<void> {
+export function releaseAssetIfUnused(userId: string, url: string | null | undefined): void {
   if (!url) return;
   const id = assetIdFromUrl(url);
   if (!id) return;
   const urls = [...new Set([url, assetUrl(id)])];
-  const usedByClothing = db.select({ id: clothingItem.id }).from(clothingItem).where(and(
-    eq(clothingItem.userId, userId),
-    or(inArray(clothingItem.imageUrl, urls), inArray(clothingItem.thumbUrl, urls), inArray(clothingItem.cutoutUrl, urls), inArray(clothingItem.maskUrl, urls)),
-  )).get();
-  if (usedByClothing) return;
-  const usedByOutfit = db.select({ id: outfit.id }).from(outfit).where(and(eq(outfit.userId, userId), inArray(outfit.coverUrl, urls))).get();
-  if (usedByOutfit) return;
-  const asset = db.select().from(uploadAsset).where(and(eq(uploadAsset.id, id), eq(uploadAsset.userId, userId))).get();
-  if (!asset) return;
-  // 文件删不掉就保留记录，留给定时清理重试
-  try { await removeAssetFiles(asset.fileName); } catch { return; }
-  db.delete(uploadAsset).where(and(eq(uploadAsset.id, id), eq(uploadAsset.userId, userId))).run();
+  try {
+    db.transaction(() => {
+      const usedByClothing = db.select({ id: clothingItem.id }).from(clothingItem).where(and(
+        eq(clothingItem.userId, userId),
+        or(inArray(clothingItem.imageUrl, urls), inArray(clothingItem.thumbUrl, urls), inArray(clothingItem.cutoutUrl, urls), inArray(clothingItem.maskUrl, urls)),
+      )).get();
+      if (usedByClothing) return;
+      const usedByOutfit = db.select({ id: outfit.id }).from(outfit).where(and(eq(outfit.userId, userId), inArray(outfit.coverUrl, urls))).get();
+      if (usedByOutfit) return;
+      const asset = db.select().from(uploadAsset).where(and(eq(uploadAsset.id, id), eq(uploadAsset.userId, userId))).get();
+      if (!asset) return;
+      db.delete(uploadAsset).where(and(eq(uploadAsset.id, id), eq(uploadAsset.userId, userId))).run();
+      removeAssetFilesSync(asset.fileName);
+    });
+  } catch { /* 文件删不掉就保留记录，留给定时清理重试 */ }
 }
 
 export interface OrphanCleanupResult { checked: number; removed: string[]; failedFiles: string[]; dryRun: boolean }

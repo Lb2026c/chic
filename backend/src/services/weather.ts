@@ -9,7 +9,7 @@ export interface TempBand {
 export type ForecastDay = "today" | "tomorrow";
 export type WeatherFailureReason =
   | "not_configured" | "upstream_http" | "upstream_error" | "invalid_response"
-  | "target_date_missing" | "network_error" | "timeout" | "busy";
+  | "target_date_missing" | "network_error" | "timeout" | "busy" | "unsupported_location";
 
 export interface WeatherForecast {
   source: "live" | "stale" | "unavailable";
@@ -128,6 +128,7 @@ const failureMessages: Record<WeatherFailureReason, string> = {
   invalid_response: "天气服务返回的数据不完整或格式有误，请稍后重试",
   target_date_missing: "天气服务未提供所选日期的预报，请稍后重试",
   network_error: "连接天气服务失败，请稍后重试",
+  unsupported_location: "备用天气源只能使用当前位置或默认城市，请检查天气配置",
   timeout: "获取天气预报超时，请稍后重试",
   busy: "天气查询繁忙，请稍后重试",
 };
@@ -284,11 +285,14 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
   }
 
   async function requestFallback(location: string, city: string, date: string): Promise<WeatherForecast> {
-    const point = parseCoordinates(location) ?? (config.fallback || undefined);
-    if (!point) throw new ForecastError("not_configured");
+    const point = parseCoordinates(location);
+    if (!point && location !== config.defaultLocation) throw new ForecastError("unsupported_location");
+    const fallbackPoint = point ?? (config.fallback || undefined);
+    if (!fallbackPoint) throw new ForecastError("not_configured");
+    const fallbackCity = point ? city : config.defaultCity ?? city;
     const url = new URL("https://api.open-meteo.com/v1/forecast");
-    url.searchParams.set("latitude", String(point.latitude));
-    url.searchParams.set("longitude", String(point.longitude));
+    url.searchParams.set("latitude", String(fallbackPoint.latitude));
+    url.searchParams.set("longitude", String(fallbackPoint.longitude));
     url.searchParams.set("daily", "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,uv_index_max");
     url.searchParams.set("timezone", "Asia/Shanghai");
     url.searchParams.set("forecast_days", "3");
@@ -323,7 +327,7 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
     const advice = buildAdvice(values);
     const baseReason = `${values.tempMin}–${values.tempMax}℃，建议${band.layers}（${band.items.join("、")}）`;
     return {
-      source: "live", provider: "open-meteo", city, location, date, updatedAt: new Date(now()).toISOString(),
+      source: "live", provider: "open-meteo", city: fallbackCity, location: point ? location : config.defaultLocation ?? location, date, updatedAt: new Date(now()).toISOString(),
       ...values, humidity: null, band, advice, reason: advice.length ? `${baseReason}。${advice[0]}` : baseReason,
     };
   }
@@ -338,7 +342,7 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
     const at = now();
     const date = targetDate(at, args.day);
     const present = (data: WeatherForecast): WeatherForecast => ({
-      ...data, city: selectedCity, advice: [...data.advice],
+      ...data, advice: [...data.advice],
       band: data.band ? { ...data.band, items: [...data.band.items] } : null,
     });
     const hasPrimary = Boolean(config.apiHost?.trim() && config.apiKey?.trim());
@@ -375,14 +379,15 @@ export function createWeatherService(options: WeatherServiceOptions = {}) {
       } catch (error) {
         // 主天气源这次失败：换备用源再试一次；备用源也不行，才按原来的失败处理
         let recovered: WeatherForecast | undefined;
+        let reason = error instanceof ForecastError ? error.reason : "invalid_response";
         if (hasPrimary && fallback) {
-          try { recovered = await requestFallback(selectedLocation, selectedCity, date); } catch { recovered = undefined; }
+          try { recovered = await requestFallback(selectedLocation, selectedCity, date); }
+          catch (fallbackError) {
+            if (fallbackError instanceof ForecastError && fallbackError.reason === "unsupported_location") reason = fallbackError.reason;
+          }
         }
         if (recovered) { data = recovered; lastSuccess = recovered; }
-        else {
-          data = failure(selectedLocation, selectedCity, date,
-            error instanceof ForecastError ? error.reason : "invalid_response", lastSuccess);
-        }
+        else data = failure(selectedLocation, selectedCity, date, reason, lastSuccess);
       }
       remember(key, { checkedAt: now(), data, lastSuccess });
       return data;

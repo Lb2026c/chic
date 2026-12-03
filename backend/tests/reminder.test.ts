@@ -163,13 +163,14 @@ test("提醒任务：用户拒收就清零额度；其他失败保留额度以�
 });
 
 test("令牌会话：到期后无效，用得多会续期，过期会话会被清理", async () => {
-  const { issueToken: issue, sessionFromToken, purgeExpiredSessions, TOKEN_TTL_MS } = await import("../src/lib/token-session.js");
+  const { issueToken: issue, sessionFromToken, purgeExpiredSessions, TOKEN_TTL_MS, hashToken } = await import("../src/lib/token-session.js");
   const { id } = createWechatUser("openid-session");
   const now = Date.now();
   const token = issue(id, now);
   assert.ok(sessionFromToken(token, now + 1000));
   assert.equal(sessionFromToken(token, now + TOKEN_TTL_MS + 1000), null, "过了 30 天就失效");
-  const stored = () => database.db.select().from(schema.session).where(eq(schema.session.token, token)).get();
+  // 库里存的是令牌的哈希，不是令牌本身
+  const stored = () => database.db.select().from(schema.session).where(eq(schema.session.token, hashToken(token))).get();
   const before = stored()?.expiresAt.getTime() ?? 0;
   assert.ok(sessionFromToken(token, now + 2 * 24 * 3_600_000));
   assert.ok((stored()?.expiresAt.getTime() ?? 0) > before, "两天后再用，到期时间往后推");

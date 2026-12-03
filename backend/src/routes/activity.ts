@@ -8,6 +8,8 @@ import { asyncHandler } from "../lib/async-handler.js";
 import { AppError, ErrorCode, notFound } from "../lib/errors.js";
 import { userComfort } from "../lib/comfort.js";
 import { ok } from "../lib/response.js";
+import { assertTextSafe } from "../lib/content-check.js";
+import { assertRoom } from "../lib/quota.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { requireTrustedOrigin } from "../middleware/security.js";
 import { addDays, dateInShanghai } from "../services/insights.js";
@@ -16,7 +18,10 @@ import { categoryLabels } from "../services/wardrobe.js";
 
 const userId = (res: import("express").Response) => (res.locals.session as Session).user.id;
 const idParam = z.object({ id: z.coerce.number().int().positive() });
-const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), "日期无效");
+const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}, "日期无效");
 
 // ---------- 穿着记录与体感 ----------
 export const wearRouter = Router();
@@ -53,9 +58,10 @@ wearRouter.post("/", asyncHandler(async (req, res) => {
     ok(res, { ...merged, duplicate: true });
     return;
   }
+  assertRoom("wear", owner);
   const row = db.transaction((tx) => {
     const created = tx.insert(wearLog).values({ userId: owner, wearDate: date, itemIds: ids, outfitId: data.outfitId ?? null, sceneCode: data.sceneCode ?? null, temperature: data.temperature ?? null }).returning().get();
-    tx.update(clothingItem).set({ wearCount: sql`${clothingItem.wearCount} + 1` }).where(inArray(clothingItem.id, ids)).run();
+    tx.update(clothingItem).set({ wearCount: sql`${clothingItem.wearCount} + 1`, wearsSinceWash: sql`${clothingItem.wearsSinceWash} + 1` }).where(inArray(clothingItem.id, ids)).run();
     return created;
   });
   res.status(201);
@@ -150,7 +156,7 @@ wearRouter.delete("/:id", asyncHandler(async (req, res) => {
   db.transaction((tx) => {
     tx.delete(wearLog).where(eq(wearLog.id, id)).run();
     const ids = row.itemIds ?? [];
-    if (ids.length) tx.update(clothingItem).set({ wearCount: sql`max(${clothingItem.wearCount} - 1, 0)` }).where(and(inArray(clothingItem.id, ids), eq(clothingItem.userId, owner))).run();
+    if (ids.length) tx.update(clothingItem).set({ wearCount: sql`max(${clothingItem.wearCount} - 1, 0)`, wearsSinceWash: sql`max(${clothingItem.wearsSinceWash} - 1, 0)` }).where(and(inArray(clothingItem.id, ids), eq(clothingItem.userId, owner))).run();
   });
   ok(res, { id, deleted: true });
 }));
@@ -174,6 +180,7 @@ plansRouter.post("/", asyncHandler(async (req, res) => {
     sceneCode: z.string().trim().min(1).max(48).optional(), note: z.string().trim().max(120).optional(),
   }).strict().parse(req.body);
   const owner = userId(res);
+  await assertTextSafe(owner, [data.title, data.note], 4);
   if (data.sceneCode && !db.select({ id: scene.id }).from(scene).where(and(eq(scene.code, data.sceneCode), eq(scene.status, 1))).get()) throw notFound("场景不存在");
   const existing = db.select({ n: sql<number>`count(*)` }).from(plan).where(eq(plan.userId, owner)).get()?.n ?? 0;
   if (existing >= MAX_PLANS) throw new AppError(ErrorCode.BAD_REQUEST, `日程最多保存 ${MAX_PLANS} 条，请先删除已过去的`, 400);

@@ -14,12 +14,23 @@ import { useSessionStore } from "../../stores/session";
 import { askImageSource, explainPickError, pickImages } from "../../utils/pickImage";
 import { go, switchTab, toast } from "../../utils/navigation";
 import UiIcon from "../../components/UiIcon.vue";
+import TryOn from "../../components/TryOn.vue";
+import CutoutCheck from "../../components/CutoutCheck.vue";
+import { track } from "../../utils/track";
+import { canTryOn, lookFromItems, type LookItem } from "../../utils/outfitLook";
+import { addedLine, hasFigureSlot, nextHint, previewItem } from "../../utils/addedPreview";
+import ChoiceSheet from "../../components/ChoiceSheet.vue";
+import Mannequin from "../../components/Mannequin.vue";
+import { useBody } from "../../composables/useBody";
+import ChoiceField from "../../components/ChoiceField.vue";
 
 const session = useSessionStore();
 const categories = [{ key: "top", label: "上装" }, { key: "bottom", label: "下装" }, { key: "dress", label: "连衣裙" }, { key: "outerwear", label: "外套" }, { key: "shoes", label: "鞋" }, { key: "bag", label: "包" }, { key: "accessory", label: "配饰" }];
 const seasons = [{ key: "spring", label: "春" }, { key: "summer", label: "夏" }, { key: "autumn", label: "秋" }, { key: "winter", label: "冬" }];
 const id = ref<number | null>(null);
-const category = ref("top"); const subCategory = ref(""); const colorName = ref(""); const material = ref(""); const brand = ref(""); const styleText = ref(""); const selectedSeasons = ref<string[]>([]); const imageUrl = ref(""); const originalImageUrl = ref(""); const busy = ref(false);
+const category = ref("top"); const subCategory = ref(""); const colorName = ref(""); const material = ref(""); const brand = ref("");
+const price = ref("");
+const shareHidden = ref(false); const styleText = ref(""); const selectedSeasons = ref<string[]>([]); const imageUrl = ref(""); const originalImageUrl = ref(""); const busy = ref(false);
 const imageChanged = ref(false); const pendingImagePath = ref(""); const pendingImageType = ref(""); const uploadError = ref("");
 const error = ref(""); const unauthorized = ref(false); const loaded = ref(false); const saved = ref(false);
 const choosing = ref(false);
@@ -31,6 +42,7 @@ const usedIn = ref<ItemOutfit[]>([]);
 const combos = ref<ItemCombos | null>(null);
 const care = computed(() => careTip(material.value, subCategory.value));
 const quickStyles = ["简约", "通勤", "休闲", "运动", "复古", "优雅"];
+const styleOptions = quickStyles.map((name) => ({ key: name, label: name }));
 const styleTags = computed(() => [...new Set(styleText.value.split(/[，,、]/).map((tag) => tag.trim()).filter(Boolean))]);
 function toggleStyle(value: string) {
   if (busy.value || saved.value) return;
@@ -39,8 +51,34 @@ function toggleStyle(value: string) {
   else toast("风格标签最多 12 个");
 }
 let generation = 0;
+// ---------- 录完一件：马上看穿上是什么样，再问要不要继续 ----------
+const { body: myBody } = useBody();
+const addedOpen = ref(false);
+const addedCount = ref(0);
+const addedId = ref<number | null>(null);
+const addedName = ref("");
+const addedItem = ref<LookItem | null>(null);
+const addedLook = computed(() => (addedItem.value ? lookFromItems([addedItem.value]) : {}));
+const addedFigure = computed(() => !!addedItem.value && hasFigureSlot(addedItem.value.category) && Object.keys(addedLook.value).length > 0);
+function showAdded(created: { id?: number }, input: { category: string; subCategory: string; colorName: string; imageUrl: string }) {
+  addedCount.value++;
+  track("item_added", { count: addedCount.value });
+  addedId.value = typeof created.id === "number" ? created.id : null;
+  addedName.value = [input.colorName, input.subCategory || categories.find((entry) => entry.key === input.category)?.label || ""].filter(Boolean).join("");
+  addedItem.value = previewItem(input);
+  addedOpen.value = true;
+}
+function finishAdding() { addedOpen.value = false; uni.navigateBack({ fail: () => switchTab("pages/wardrobe/index") }); }
+function addAnother() {
+  const keep = category.value; // 连着录的多半是同一类
+  addedOpen.value = false;
+  clear();
+  category.value = keep; loaded.value = true;
+  uni.pageScrollTo({ scrollTop: 0, duration: 200 });
+}
+function lookAtOutfits() { if (addedId.value !== null) { addedOpen.value = false; go(`pages/guide/index?item=${addedId.value}`); } }
 function clear() {
-  generation++; category.value = "top"; subCategory.value = ""; colorName.value = ""; material.value = ""; brand.value = "";
+  generation++; category.value = "top"; subCategory.value = ""; colorName.value = ""; material.value = ""; brand.value = ""; price.value = ""; shareHidden.value = false;
   styleText.value = ""; selectedSeasons.value = []; imageUrl.value = ""; originalImageUrl.value = ""; imageChanged.value = false;
   pendingImagePath.value = ""; pendingImageType.value = ""; uploadError.value = ""; busy.value = false; loaded.value = false;
   error.value = ""; unauthorized.value = false; saved.value = false; usedIn.value = []; combos.value = null; wear.value = null; itemLaundry.value = false; itemStored.value = false;
@@ -66,7 +104,7 @@ async function load() {
     const item = await getItem(id.value);
     if (request !== generation) return;
     category.value = item.category; subCategory.value = item.subCategory || ""; colorName.value = item.colorName || "";
-    material.value = item.material || ""; brand.value = item.brand || ""; styleText.value = (item.styleTags || []).join("、"); selectedSeasons.value = [...(item.seasons || [])];
+    material.value = item.material || ""; brand.value = item.brand || ""; price.value = item.purchasePrice != null ? String(item.purchasePrice) : ""; shareHidden.value = Boolean(item.shareHidden); styleText.value = (item.styleTags || []).join("、"); selectedSeasons.value = [...(item.seasons || [])];
     imageUrl.value = item.imageUrl || item.thumbUrl || ""; originalImageUrl.value = imageUrl.value; loaded.value = true;
     itemLaundry.value = Boolean(item.laundry); itemStored.value = Boolean(item.stored);
     void loadUsage(request);
@@ -118,6 +156,11 @@ async function loadCombos(request: number) {
     if (request === generation) combos.value = result;
   } catch { if (request === generation) combos.value = null; }
 }
+const canCheckCutout = computed(() => !pendingImagePath.value && /^\/api\/v1\/assets\/[0-9a-f-]{36}$/.test(imageUrl.value));
+const tryOnItems = computed(() => (canTryOn(category.value) ? [{ category: category.value, subCategory: subCategory.value, colorName: colorName.value, imageUrl: imageUrl.value }] : []));
+function setCategory(value: string | string[]) { if (typeof value === "string" && value) category.value = value; }
+function setSeasons(value: string | string[]) { if (Array.isArray(value)) selectedSeasons.value = value; }
+function setStyles(value: string | string[]) { if (Array.isArray(value)) styleText.value = value.join("、"); }
 function toggleSeason(value: string) { if (!busy.value) selectedSeasons.value = selectedSeasons.value.includes(value) ? selectedSeasons.value.filter((v) => v !== value) : [...selectedSeasons.value, value]; }
 function imageFailureMessage(e: unknown) {
   const message = e instanceof Error ? e.message : String((e as { errMsg?: string } | undefined)?.errMsg || "上传失败，请重试");
@@ -190,7 +233,12 @@ async function submit() {
   if (pendingImagePath.value) { toast("请先重试上传照片，或明确放弃这张照片后再保存"); return; }
   const tags = [...new Set(styleText.value.split(/[，,、]/).map((s) => s.trim()).filter(Boolean))];
   if (tags.length > 12 || tags.some((tag) => tag.length > 32)) { toast("风格标签最多 12 个，每个不超过 32 字"); return; }
+  const priceText = price.value.trim();
+  const priceValue = priceText === "" ? undefined : Number(priceText);
+  if (priceValue !== undefined && (!Number.isFinite(priceValue) || priceValue < 0 || priceValue > 1_000_000)) { toast("价格请填写 0 到 1000000 之间的数字"); return; }
   const payload: ClothingInput = {
+    ...(priceValue !== undefined ? { purchasePrice: priceValue } : {}),
+    shareHidden: shareHidden.value,
     category: category.value, subCategory: subCategory.value.trim(), colorName: colorName.value.trim(), material: material.value.trim(), brand: brand.value.trim(),
     seasons: [...selectedSeasons.value], styleTags: tags,
     ...(imageUrl.value && (!id.value || imageChanged.value) ? { imageUrl: imageUrl.value } : {}),
@@ -201,9 +249,12 @@ async function submit() {
       const proceed = await confirmNotDuplicate(payload);
       if (request !== generation || !proceed) return;
     }
-    if (id.value) await updateItem(id.value, payload); else await createItem(payload);
+    const editing = !!id.value;
+    const created = id.value ? await updateItem(id.value, payload) : await createItem(payload);
     if (request !== generation) return;
-    saved.value = true; toast(id.value ? "衣物已更新" : "衣物已添加");
+    saved.value = true;
+    if (!editing) { showAdded(created, { category: category.value, subCategory: subCategory.value.trim(), colorName: colorName.value.trim(), imageUrl: imageUrl.value }); return; }
+    toast("衣物已更新");
     uni.navigateBack({ fail: () => { if (request === generation) switchTab("pages/wardrobe/index"); } });
   } catch (e) { if (request === generation) { fail(e); toast(error.value); } }
   finally { if (request === generation) busy.value = false; }
@@ -213,7 +264,7 @@ async function submit() {
 <template>
   <view class="screen form-screen">
     <view class="editorial-heading"><text class="editorial-title" role="heading" aria-level="1">{{ id ? '编辑衣物' : '添加衣物' }}</text></view>
-    <view v-if="!session.user || unauthorized" class="state"><text>{{ unauthorized ? error : '登录或开启游客体验后再保存单品。' }}</text><button class="text-button" @tap="switchTab('pages/account/index')">前往账号页</button></view>
+    <view v-if="!session.user || unauthorized" class="state"><text>{{ unauthorized ? error : '登录后再保存单品。' }}</text><button class="text-button" @tap="switchTab('pages/account/index')">前往账号页</button></view>
     <template v-else>
     <view v-if="error" class="state"><text>{{ error }}</text><button v-if="!loaded" class="text-button" :disabled="busy" @tap="load">重试读取</button></view>
     <view v-if="!loaded && busy" class="state">正在读取单品…</view>
@@ -232,7 +283,9 @@ async function submit() {
             <text class="photo-note">拍照或从相册选择</text>
           </template>
         </button>
+        <text v-if="!imageUrl && !pendingImagePath" class="field-help">小提示：平铺在白墙、床单或浅色桌面上，光线均匀，衣服能单独“抠”出来，人台上就会用你这张照片。</text>
         <button v-if="imageUrl" class="text-button photo-replace" :disabled="busy || saved" @tap="chooseImage">更换照片</button>
+        <CutoutCheck v-if="canCheckCutout" :src="imageUrl" />
         <view v-if="uploadError && !pendingImagePath" class="pick-error" role="alert">
           <text class="upload-status">{{ uploadError }}</text>
           <view class="upload-buttons"><button class="text-button" :disabled="busy" @tap="uploadError = ''">知道了</button></view>
@@ -244,7 +297,15 @@ async function submit() {
             <button class="text-button" :disabled="busy || saved" @tap="discardPendingImage">放弃这张照片</button>
           </view>
         </view>
-        <text class="field-help">支持 JPEG、PNG、WebP，最大 5 MB。</text>
+        <text class="field-help">支持 JPEG、PNG、WebP，最大 5 MB。只拍衣物，避开人脸、证件和家里的隐私信息。</text>
+      </view>
+
+      <view v-if="tryOnItems.length && (subCategory.trim() || colorName.trim())" class="form-section">
+        <view class="section-heading">
+          <text class="section-title">在人台上试穿</text>
+          <text class="optional">跟着下面填的款式和颜色变化</text>
+        </view>
+        <TryOn :items="tryOnItems" :width="120" />
       </view>
 
       <view class="form-section">
@@ -252,13 +313,7 @@ async function submit() {
           <text class="section-title">基本信息</text>
         </view>
         <view class="form-group">
-          <text class="label">衣物类别 <text class="required">必选</text></text>
-          <view class="chips">
-            <button v-for="option in categories" :key="option.key" class="chip"
-              :class="{ chosen: category === option.key }" :disabled="busy || saved" @tap="category = option.key">
-              {{ option.label }}
-            </button>
-          </view>
+          <ChoiceField label="衣物类别" :options="categories" :model-value="category" :disabled="busy || saved" @update:model-value="setCategory" />
         </view>
         <view class="form-group">
           <text class="label">单品名称</text>
@@ -278,6 +333,15 @@ async function submit() {
           <text class="label">品牌</text>
           <input v-model="brand" class="input" :disabled="busy || saved" placeholder="例如：无印良品" maxlength="64" />
         </view>
+        <view class="form-group">
+          <text class="label">购入价格（元）<text class="optional">选填</text></text>
+          <input v-model="price" class="input" type="digit" :disabled="busy || saved" placeholder="例如：199，填了才能算每次穿着成本" maxlength="9" />
+        </view>
+        <view class="form-group">
+          <text class="label">共享</text>
+          <button class="chip" :class="{ chosen: shareHidden }" :aria-pressed="shareHidden" :disabled="busy || saved" @tap="shareHidden = !shareHidden">{{ shareHidden ? '已设为不共享' : '对共享的人显示' }}</button>
+          <text class="field-help">设为“不共享”后，你邀请的人看不到这件衣物，也看不到它的照片。</text>
+        </view>
       </view>
 
       <view class="form-section">
@@ -286,22 +350,10 @@ async function submit() {
           <text class="optional">选填</text>
         </view>
         <view class="form-group">
-          <text class="label">适合季节 <text class="optional">可多选</text></text>
-          <view class="chips">
-            <button v-for="option in seasons" :key="option.key" class="chip season-chip"
-              :class="{ chosen: selectedSeasons.includes(option.key) }" :disabled="busy || saved" @tap="toggleSeason(option.key)">
-              {{ option.label }}
-            </button>
-          </view>
+          <ChoiceField label="适合季节" :options="seasons" :model-value="selectedSeasons" multi empty="未选择" :disabled="busy || saved" @update:model-value="setSeasons" />
         </view>
         <view class="form-group">
-          <text class="label">风格标签</text>
-          <view class="chips style-chips">
-            <button v-for="style in quickStyles" :key="style" class="chip"
-              :class="{ chosen: styleTags.includes(style) }" :disabled="busy || saved" @tap="toggleStyle(style)">
-              {{ style }}
-            </button>
-          </view>
+          <ChoiceField label="风格标签" :options="styleOptions" :model-value="styleTags" multi :max="12" empty="未选择" :disabled="busy || saved" @update:model-value="setStyles" />
           <input v-model="styleText" class="input" :disabled="busy || saved" placeholder="也可输入自己的标签，如通勤、简约" maxlength="160" />
           <text class="field-help">用逗号或顿号分隔，最多 12 个标签，每个不超过 32 字。</text>
         </view>
@@ -338,7 +390,7 @@ async function submit() {
         </view>
         <text v-if="!combos.total" class="field-help">给更多衣物填上颜色，这里才会有结果。</text>
         <text v-else-if="combos.unsaved" class="field-help">还有 {{ combos.unsaved }} 套没保存过的搭法，可以去“搭配”里试试。</text>
-        <button class="text-button guide-link" @tap="go(`pages/guide/index?item=${id}`)">用“今天穿什么”围绕这件搭</button>
+        <button class="text-button guide-link" @tap="go(`pages/guide/index?item=${id}`)">在人台上试穿，看怎么搭</button>
       </view>
       <view v-if="id && care" class="form-section">
         <view class="section-heading">
@@ -357,10 +409,31 @@ async function submit() {
       </view>
     </template>
     </template>
+
+    <ChoiceSheet :open="addedOpen" title="已添加" footer @close="finishAdding">
+      <text class="added-line">{{ addedLine(addedCount, addedName) }}</text>
+      <view v-if="addedFigure" class="added-figure"><Mannequin :look="addedLook" :body="myBody" :width="132" /></view>
+      <text v-if="addedFigure" class="added-note">穿在人台上的样子（有照片的会用你的照片），按“我的体型”显示。</text>
+      <text v-else class="added-note">这类单品人台上没有位置，已经放进衣橱了。</text>
+      <button v-if="addedId !== null && addedFigure" class="added-link" @tap="lookAtOutfits">看看怎么搭这件</button>
+      <text class="added-hint">{{ nextHint(addedCount) }}</text>
+      <template #footer>
+        <button class="added-btn ghost" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="finishAdding">完成</button>
+        <button class="added-btn solid" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="addAnother">再录一件</button>
+      </template>
+    </ChoiceSheet>
   </view>
 </template>
 
 <style scoped>
+.added-line { display:block; color:var(--ink); font-size:15px; line-height:22px; font-weight:500; }
+.added-figure { margin-top:8px; padding:8px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); background:var(--surface); }
+.added-note { display:block; margin-top:8px; color:var(--muted); font-size:12px; line-height:18px; text-align:center; }
+.added-link { width:auto; min-height:44px; margin:4px auto 0; padding:0 12px; border:0; background:transparent; color:var(--ink); font-size:14px; line-height:44px; text-decoration:underline; }
+.added-hint { display:block; margin-top:8px; color:var(--secondary); font-size:13px; line-height:20px; text-align:center; }
+.added-btn { flex:1; width:auto; min-height:48px; margin:0; border-radius:var(--radius-sm); font-size:15px; line-height:48px; }
+.added-btn.ghost { border:1px solid var(--line); background:transparent; color:var(--ink); }
+.added-btn.solid { flex:2; border:0; background:var(--brand); color:var(--surface); font-weight:500; }
 .form-screen { color:var(--ink); background:var(--canvas); padding:24px 16px calc(32px + env(safe-area-inset-bottom)); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif; font-size:14px; line-height:1.5; }
 .form-section { margin-top:16px; padding:16px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface); }
 .section-heading { display:flex; align-items:center; gap:8px; margin-bottom:16px; }

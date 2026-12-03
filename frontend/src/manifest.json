@@ -15,7 +15,8 @@
     "setting": { "urlCheck": true, "es6": true, "postcss": true, "minified": true },
     "usingComponents": true,
     "__usePrivacyCheck__": true,
-    "requiredPrivateInfos": ["getFuzzyLocation"]
+    "requiredPrivateInfos": ["getFuzzyLocation"],
+    "permission": { "scope.userFuzzyLocation": { "desc": "用于查询你所在位置的天气，只取大致位置，不会保存" } }
   },
   "h5": {
     "title": "一橱晴好",

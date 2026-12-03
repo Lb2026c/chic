@@ -1,11 +1,11 @@
 import type { ClothingItem, PageResult } from "../types/api";
 import { apiRequest } from "./http";
 export type ClothingInput = Pick<ClothingItem, "category"> & Partial<{
-  [K in "subCategory" | "colorName" | "colorHex" | "material" | "seasons" | "styleTags" | "brand" | "imageUrl" | "thumbUrl"]: NonNullable<ClothingItem[K]>;
+  [K in "subCategory" | "colorName" | "colorHex" | "material" | "seasons" | "styleTags" | "brand" | "imageUrl" | "thumbUrl" | "purchasePrice" | "shareHidden"]: NonNullable<ClothingItem[K]>;
 }>;
 
 export type WardrobeGroup = "upper" | "lower" | "full" | "shoes" | "accessory";
-export type WardrobeSort = "newest" | "oldest" | "name";
+export type WardrobeSort = "newest" | "oldest" | "name" | "least";
 export type WardrobeView = "active" | "archived";
 export interface ListFilters {
   category?: string; group?: string; season?: string; color?: string; style?: string; brand?: string;
@@ -71,5 +71,5 @@ export async function findDuplicates(probe: DuplicateProbe): Promise<DuplicateMa
 }
 
 // 批量标记待洗 / 收纳中：暂时不参与推荐，但仍在衣橱里，也不影响搭配。
-export const setItemState = (ids: number[], patch: { laundry?: boolean; stored?: boolean; seasons?: string[] }) =>
+export const setItemState = (ids: number[], patch: { laundry?: boolean; stored?: boolean; seasons?: string[]; shareHidden?: boolean }) =>
   apiRequest<{ updated: number[] }>("/wardrobe/items/state", { method: "POST", data: { ids, ...patch } });

@@ -1,6 +1,6 @@
 import { apiRequest } from "./http";
 
-export interface ReminderState { configured: boolean; templateId: string; bound: boolean; enabled: boolean; time: string; quota: number; lastSent: string | null }
+export interface ReminderState { city?: string; configured: boolean; templateId: string; bound: boolean; enabled: boolean; time: string; quota: number; lastSent: string | null }
 export const getReminder = () => apiRequest<ReminderState>("/reminder");
 export const saveReminder = (data: { enabled: boolean; time?: string }) => apiRequest<ReminderState>("/reminder", { method: "PUT", data });
 export const reportGranted = () => apiRequest<ReminderState>("/reminder/granted", { method: "POST", data: {} });
@@ -16,7 +16,6 @@ export function requestSubscribe(templateId: string): Promise<boolean> {
     });
     return;
     // #endif
-    // eslint-disable-next-line no-unreachable
     resolve(false);
   });
 }

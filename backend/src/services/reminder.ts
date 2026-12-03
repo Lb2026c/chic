@@ -20,16 +20,46 @@ export function isDue(row: ReminderState, now: number, today: string): boolean {
   return gap >= 0 && gap <= WINDOW_MINUTES;
 }
 
+/** 早晨提醒还缺哪几项配置（环境变量名）。空数组 = 都配好了。用来在启动时说清楚“为什么没启动”。 */
+export function reminderGaps(config: { appid?: string; secret?: string; templateId?: string }): string[] {
+  const gaps: string[] = [];
+  if (!config.appid?.trim()) gaps.push("WECHAT_APPID");
+  if (!config.secret?.trim()) gaps.push("WECHAT_APPSECRET");
+  if (!config.templateId?.trim()) gaps.push("WECHAT_REMINDER_TEMPLATE_ID");
+  return gaps;
+}
+
 export const clip = (text: string, max = 20) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-export interface ReminderFields { weather?: string; advice?: string; date?: string }
+export interface ReminderFields { weather?: string; advice?: string; date?: string; tip?: string }
+export interface DayWeather { text: string | null; tempMin: number | null; tempMax: number | null; precipMm?: number | null }
+
+const average = (day: DayWeather) => (day.tempMin != null && day.tempMax != null ? (day.tempMin + day.tempMax) / 2 : null);
+/** 今天值得提醒的几件事，最重要的在前：下雨雪、明天明显降温或升温、早晚温差大 */
+export function reminderTips(today: DayWeather, tomorrow?: DayWeather | null): string[] {
+  const tips: string[] = [];
+  const text = today.text ?? "";
+  if (/雪/.test(text) && !/雨/.test(text)) tips.push("有雪，注意防滑");
+  else if ((today.precipMm ?? 0) > 0.5 || /雨|雪/.test(text)) tips.push("带伞");
+  const now = average(today);
+  const next = tomorrow ? average(tomorrow) : null;
+  if (now !== null && next !== null) {
+    if (next - now <= -6) tips.push("明天降温");
+    else if (next - now >= 6) tips.push("明天升温");
+  }
+  if (today.tempMin != null && today.tempMax != null && today.tempMax - today.tempMin >= 10) tips.push("早晚温差大，带件外套");
+  return tips;
+}
+
 export function composeReminder(args: {
-  weather: { text: string | null; tempMin: number | null; tempMax: number | null };
-  formula: GuideFormula | null; fields: ReminderFields; today: string;
+  weather: DayWeather;
+  formula: GuideFormula | null; fields: ReminderFields; today: string; tips?: readonly string[];
 }): Record<string, { value: string }> {
   const { weather, formula, fields, today } = args;
+  const tips = args.tips ?? [];
   const range = weather.tempMin != null && weather.tempMax != null ? `${Math.round(weather.tempMin)}~${Math.round(weather.tempMax)}°` : "";
-  const weatherText = clip([weather.text ?? "", range].filter(Boolean).join(" ") || "今天");
+  // 模板里有“小提示”字段就单独放；没有的话，把最重要的一条并进天气那一行
+  const weatherText = clip([weather.text ?? "", range, fields.tip ? "" : tips[0] ?? ""].filter(Boolean).join(" ") || "今天");
   const adviceText = formula
     ? clip(formula.slots.map((slot) => (slot.item ? slot.item.name : slot.label)).join(" + "))
     : "打开看看今天穿什么";
@@ -38,5 +68,6 @@ export function composeReminder(args: {
   if (fields.weather) out[fields.weather] = { value: weatherText };
   if (fields.advice) out[fields.advice] = { value: adviceText };
   if (fields.date) out[fields.date] = { value: `${year}年${month}月${day}日` };
+  if (fields.tip) out[fields.tip] = { value: clip(tips.join("，") || "祝你今天顺利") };
   return out;
 }

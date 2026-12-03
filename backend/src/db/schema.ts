@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema.js";
 
 export * from "./auth-schema.js";
@@ -61,6 +61,10 @@ export const clothingItem = sqliteTable(
     // 待洗 / 收纳中：暂时不参与推荐，但仍在衣橱里
     laundry: integer("laundry", { mode: "boolean" }).notNull().default(false),
     stored: integer("stored", { mode: "boolean" }).notNull().default(false),
+    // 不对共享衣橱的人显示：对方看不到这件，也读不到它的照片
+    shareHidden: integer("share_hidden", { mode: "boolean" }).notNull().default(false),
+    // 上次洗完之后穿了几次（点“洗好了”清零），用来提醒该洗了
+    wearsSinceWash: integer("wears_since_wash").notNull().default(0),
     status: integer("status").notNull().default(1),
     ...timestamps,
   },
@@ -190,6 +194,8 @@ export const userPref = sqliteTable("user_pref", {
   scenes: text("scenes", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   styles: text("styles", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
   avoidColors: text("avoid_colors", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+  // 穿搭类型：female 女装、male 男装、any 都可以。指南会据此去掉不适合的公式
+  gender: text("gender").notNull().default("any"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });
 
@@ -202,3 +208,26 @@ export const reminder = sqliteTable("reminder", {
   lastSent: text("last_sent"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });
+
+
+// 屏蔽：blocker 不想再和 blocked 有共享往来。双向生效：任何一方屏蔽了对方，都不能再加入、不能发建议。
+export const userBlock = sqliteTable("user_block", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  blockerId: text("blocker_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  blockedId: text("blocked_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+}, (t) => [uniqueIndex("uq_user_block").on(t.blockerId, t.blockedId), index("idx_user_block_blocked").on(t.blockedId)]);
+
+// 举报：留给人工处理的记录。被举报的人注销账号后记录仍保留（所以 target_user_id 不设外键），按保留期限定期清理。
+export const report = sqliteTable("report", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  reporterId: text("reporter_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  targetUserId: text("target_user_id").notNull(),
+  kind: text("kind").notNull(),
+  refId: integer("ref_id"),
+  reason: text("reason").notNull(),
+  detail: text("detail"),
+  snapshot: text("snapshot", { mode: "json" }).$type<Record<string, unknown>>(),
+  status: integer("status").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+}, (t) => [index("idx_report_created").on(t.createdAt), index("idx_report_reporter").on(t.reporterId, t.createdAt)]);

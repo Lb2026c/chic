@@ -41,6 +41,19 @@ export const STARTER: readonly StarterItem[] = [
 ];
 export const findStarter = (key: string) => STARTER.find((entry) => entry.key === key);
 
+// ---------- 示例衣橱：一套基础款，让新用户马上能体验体检、换季、搭配 ----------
+// 导入的衣物都带“示例”标签，没有照片；之后可以一键清除（用户补了照片的会当成自己的衣服保留）。
+export const SAMPLE_TAG = "示例";
+const SAMPLE: ReadonlyArray<readonly [key: string, color: string]> = [
+  ["tee", "白色"], ["tee", "黑色"], ["shirt", "白色"], ["shirt", "浅蓝"], ["knit", "灰色"], ["hoodie", "灰色"], ["polo", "藏青"],
+  ["jeans", "蓝色"], ["slacks", "黑色"], ["casual-pants", "卡其"], ["skirt", "黑色"], ["dress", "黑色"],
+  ["trench", "米色"], ["blazer", "灰色"], ["coat", "黑色"],
+  ["white-sneaker", "白色"], ["loafer", "黑色"], ["boots", "黑色"], ["tote", "黑色"],
+];
+export function samplePicks(gender: "female" | "male" | "any" = "any"): Array<{ key: string; colorName: string }> {
+  return SAMPLE.filter(([key]) => !(gender === "male" && (key === "skirt" || key === "dress"))).map(([key, colorName]) => ({ key, colorName }));
+}
+
 // ---------- 补衣建议：再添哪几件基础款，能多搭出最多套 ----------
 interface Basic { category: "top" | "bottom" | "shoes" | "outerwear"; name: string; colorName: string; keyword: string; priority: number }
 const BASICS: readonly Basic[] = [

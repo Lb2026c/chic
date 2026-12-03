@@ -14,5 +14,5 @@ withDefaults(defineProps<{ item: { thumbUrl?: string | null; imageUrl?: string |
 <style scoped>
 .thumb-box { position:relative; flex:none; overflow:hidden; border-radius:6px; background:var(--raised); }
 .thumb-box :deep(.private-image),.thumb-box :deep(.private-image-placeholder) { position:absolute; inset:0; width:100%; height:100%; }
-.thumb-none { width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:11px; }
+.thumb-none { width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:12px; }
 </style>

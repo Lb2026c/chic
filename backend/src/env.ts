@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
+import { featureToggles } from "./services/toggles.js";
 
 const developmentSecret = "dev-only-secret-please-change-me-0123456789";
 const origin = z.string().url().refine((value) => {
@@ -35,10 +36,27 @@ export function parseEnv(input: NodeJS.ProcessEnv) {
     WECHAT_APPID: z.string().trim().default(""),
     WECHAT_APPSECRET: z.string().trim().default(""),
     WECHAT_REMINDER_TEMPLATE_ID: z.string().trim().default(""),
-    // 订阅消息模板里的字段名，取决于你在微信后台选的模板：weather=天气，advice=穿搭建议，date=日期（可不要）
+    // 游客体验和邮箱注册：auto = 生产环境且配好了微信登录时关闭（小程序里只保留微信登录），其余情况开启；1 强制开，0 强制关
+    ALLOW_GUEST: z.enum(["auto", "0", "1"]).default("auto"),
+    ALLOW_EMAIL_SIGNUP: z.enum(["auto", "0", "1"]).default("auto"),
+    // 每个账号的数量和空间上限，防止一个账号把磁盘写满
+    QUOTA_ITEMS: z.coerce.number().int().min(1).max(100_000).default(1000),
+    QUOTA_OUTFITS: z.coerce.number().int().min(1).max(100_000).default(500),
+    QUOTA_ASSETS: z.coerce.number().int().min(1).max(100_000).default(1500),
+    QUOTA_ASSET_KB: z.coerce.number().int().min(1).max(100_000_000).default(512_000),
+    QUOTA_WEAR_LOGS: z.coerce.number().int().min(1).max(1_000_000).default(5000),
+    // 保留期限（天）：穿着记录超过这么久自动删除，0 表示不删；举报记录同理
+    WEAR_LOG_RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).default(730),
+    REPORT_RETENTION_DAYS: z.coerce.number().int().min(30).max(3650).default(180),
+    // 内容安全检测（文字和图片）：配了 APPID 和 APPSECRET 就默认开启，设为 0 可关闭
+    WECHAT_CONTENT_CHECK: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
+    // 每天自动备份数据库（保留最近几份）和图片目录。设为 0 可关闭
+    BACKUP_ENABLED: z.enum(["0", "1"]).default("1").transform((value) => value === "1"),
+    BACKUP_KEEP: z.coerce.number().int().min(1).max(60).default(7),
+    // 订阅消息模板里的字段名，取决于你在微信后台选的模板：weather=天气，advice=穿搭建议，date=日期，tip=小提示（带伞、降温等，可不要；没有就并进 weather）
     WECHAT_REMINDER_FIELDS: z.string().trim().default('{"weather":"thing1","advice":"thing2"}').transform((value, ctx) => {
       try {
-        return z.record(z.enum(["weather", "advice", "date"]), z.string().regex(/^[a-z]+\d+$/)).parse(JSON.parse(value));
+        return z.record(z.enum(["weather", "advice", "date", "tip"]), z.string().regex(/^[a-z]+\d+$/)).parse(JSON.parse(value));
       } catch {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: '须为 JSON，例如 {"weather":"thing1","advice":"thing2"}' });
         return z.NEVER;
@@ -68,3 +86,10 @@ export function parseEnv(input: NodeJS.ProcessEnv) {
 
 export const env = parseEnv(process.env);
 export const isProd = env.NODE_ENV === "production";
+const toggles = featureToggles({
+  production: isProd, wechatConfigured: Boolean(env.WECHAT_APPID && env.WECHAT_APPSECRET), allowGuest: env.ALLOW_GUEST, allowEmailSignup: env.ALLOW_EMAIL_SIGNUP,
+});
+export const guestEnabled = toggles.guest;
+export const emailSignupEnabled = toggles.emailSignup;
+// 仓库里公开的开发密钥：用它签发的 Cookie 谁都能伪造。开发时请先运行 npm run env:init 换成随机的。
+export const usingDevSecret = env.BETTER_AUTH_SECRET === developmentSecret;

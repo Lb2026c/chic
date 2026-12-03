@@ -39,6 +39,7 @@ async function load() {
   finally { loading.value = false; }
 }
 onMounted(load);
+function retry() { loading.value = true; error.value = ""; void load(); }
 
 async function add() {
   const text = title.value.trim();
@@ -78,7 +79,7 @@ function choose(plan: Plan) { go(plan.sceneCode ? `pages/recommendations/index?c
     <view class="fx-section">
       <text class="fx-title">接下来</text>
       <view v-if="loading" class="fx-note" role="status">正在读取…</view>
-      <text v-else-if="error" class="fx-error" role="alert">{{ error }}</text>
+      <view v-else-if="error" class="fx-empty"><text class="fx-error" role="alert">{{ error }}</text><button class="fx-btn small" @tap="retry">重试</button></view>
       <view v-else-if="!plans.length" class="fx-empty"><text>还没有日程。</text></view>
       <view v-else class="fx-list">
         <view v-for="plan in plans" :key="plan.id" class="fx-row">

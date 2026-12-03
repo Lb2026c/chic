@@ -7,8 +7,9 @@ const shared: { value: { overview: CachedOverview; inbox: CachedSuggestion[]; se
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import {
-  acceptSuggestion, createInvite, getShare, joinShare, leaveShare, listSharedItems, listSuggestions, removeSuggestion, sendSuggestion,
-  type ShareItem, type ShareOverview, type Suggestion,
+  acceptSuggestion, blockShare, createInvite, getShare, joinShare, leaveShare, listBlocks, listSharedItems, listSuggestions, REPORT_REASONS,
+  removeSuggestion, reportShare, reportSuggestion, sendSuggestion, unblock,
+  type BlockedPerson, type ReportReason, type ShareItem, type ShareOverview, type Suggestion,
 } from "../../services/share";
 import { useSessionStore } from "../../stores/session";
 import { toast } from "../../utils/navigation";
@@ -22,6 +23,7 @@ const cache = shared.value && shared.value.owner === session.user?.id ? shared.v
 const overview = ref<ShareOverview | null>(cache?.overview ?? null);
 const inbox = ref<Suggestion[]>(cache?.inbox ?? []);
 const sent = ref<Suggestion[]>(cache?.sent ?? []);
+const blocks = ref<BlockedPerson[]>([]);
 const loading = ref(!cache);
 const busy = ref(false);
 const error = ref("");
@@ -33,9 +35,14 @@ const message = ref("");
 
 const newInbox = computed(() => inbox.value.filter((entry) => entry.status === 0));
 
+let loadSeq = 0;
 async function load() {
+  // 后台刷新和刚做完操作后的刷新可能交叉：只认最后发出的那一次，慢的旧结果不要盖掉新的
+  const seq = ++loadSeq;
   try {
-    const [summary, received, outgoing] = await Promise.all([getShare(), listSuggestions("inbox"), listSuggestions("sent")]);
+    const [summary, received, outgoing, blocked] = await Promise.all([getShare(), listSuggestions("inbox"), listSuggestions("sent"), listBlocks().catch(() => null)]);
+    if (seq !== loadSeq) return;
+    if (blocked && JSON.stringify(blocks.value) !== JSON.stringify(blocked)) blocks.value = blocked;
     // 没变化就不动，避免整块重新渲染带来的闪动；图片缩略图也不会因此重新载入
     if (JSON.stringify(overview.value) !== JSON.stringify(summary)) overview.value = summary;
     if (JSON.stringify(inbox.value) !== JSON.stringify(received)) inbox.value = received;
@@ -44,10 +51,11 @@ async function load() {
     if (session.user) shared.value = { overview: summary, inbox: received, sent: outgoing, owner: session.user.id };
   } catch (e) {
     // 已经有内容时，后台刷新失败不把页面换成报错，保持原样
-    if (!overview.value) error.value = e instanceof Error ? e.message : "读取失败，请重试";
-  } finally { loading.value = false; }
+    if (seq === loadSeq && !overview.value) error.value = e instanceof Error ? e.message : "读取失败，请重试";
+  } finally { if (seq === loadSeq) loading.value = false; }
 }
 onMounted(load);
+function retry() { error.value = ""; loading.value = true; void load(); }
 
 async function run(task: () => Promise<unknown>, done?: string) {
   if (busy.value) return;
@@ -62,7 +70,12 @@ const join = () => {
   if (!value) { toast("请输入邀请码"); return; }
   return run(async () => { const joined = await joinShare(value); code.value = ""; toast(`已加入${joined.name}的衣橱`); });
 };
-const leave = (id: number) => run(() => leaveShare(id), "已移除");
+// 移除好友、退出别人的衣橱都不能撤销（要重新要邀请码），先确认一下
+async function leave(id: number, asOwner: boolean) {
+  if (busy.value) return;
+  const sure = await ask(asOwner ? "移除这位好友？" : "退出这个衣橱？", asOwner ? "移除后，对方就看不到你的衣橱了。" : "退出后就看不到对方的衣橱了，要再看需要对方给新的邀请码。", "确定", "取消");
+  if (sure) await run(() => leaveShare(id), asOwner ? "已移除" : "已退出");
+}
 function copy(value: string) { uni.setClipboardData({ data: value, success: () => toast("邀请码已复制") }); }
 function expiry(at: number) { const days = Math.max(1, Math.ceil((at - Date.now()) / 86_400_000)); return `${days} 天内有效，只能用一次`; }
 
@@ -88,12 +101,44 @@ async function send() {
 }
 const accept = (entry: Suggestion) => run(async () => { await acceptSuggestion(entry.id); emit("accepted"); }, "已存入你的搭配");
 const dismiss = (entry: Suggestion) => run(() => removeSuggestion(entry.id));
+
+// ---- 举报和屏蔽 ----
+function ask(title: string, content: string, confirmText: string, cancelText: string): Promise<boolean> {
+  return new Promise((resolve) => uni.showModal({ title, content, confirmText, cancelText, success: (result) => resolve(result.confirm), fail: () => resolve(false) }));
+}
+function pickReason(): Promise<ReportReason | null> {
+  return new Promise((resolve) => uni.showActionSheet({
+    itemList: REPORT_REASONS.map((reason) => reason.label),
+    success: ({ tapIndex }) => resolve(REPORT_REASONS[tapIndex]?.key ?? null),
+    fail: () => resolve(null),
+  }));
+}
+// 先选原因，再问要不要同时屏蔽；屏蔽后对方看不到你的衣橱，也不会知道是被屏蔽了
+async function reportWith(file: (reason: ReportReason, block: boolean) => Promise<unknown>, name: string) {
+  if (busy.value) return;
+  const reason = await pickReason();
+  if (!reason) return;
+  const block = await ask("同时屏蔽吗？", `屏蔽后，${name}看不到你的衣橱，也不能再加入或给你发建议。`, "同时屏蔽", "只举报");
+  await run(() => file(reason, block), block ? "已举报并屏蔽" : "已举报，我们会查看");
+}
+const reportEntry = (entry: Suggestion) => reportWith((reason, block) => reportSuggestion(entry.id, reason, block), entry.fromName);
+function more(shareId: number, name: string) {
+  if (busy.value) return;
+  uni.showActionSheet({
+    itemList: ["举报 TA", "屏蔽 TA"],
+    success: async ({ tapIndex }) => {
+      if (tapIndex === 0) await reportWith((reason, block) => reportShare(shareId, reason, block), name);
+      else if (await ask("屏蔽这个人？", `屏蔽后，${name}看不到你的衣橱，也不能再加入或给你发建议，对方不会收到通知。`, "屏蔽", "取消")) await run(() => blockShare(shareId), "已屏蔽");
+    },
+  });
+}
+const unblockPerson = (id: number) => run(() => unblock(id), "已取消屏蔽");
 </script>
 
 <template>
   <view :class="{ locked: busy }">
     <view v-if="loading" class="fx-note" role="status">正在读取…</view>
-    <text v-else-if="error" class="fx-error" role="alert">{{ error }}</text>
+    <view v-else-if="error" class="fx-empty"><text class="fx-error" role="alert">{{ error }}</text><button class="fx-btn small" @tap="retry">重试</button></view>
 
     <!-- 查看别人的衣橱，挑几件发搭配建议 -->
     <template v-else-if="viewing">
@@ -117,20 +162,20 @@ const dismiss = (entry: Suggestion) => run(() => removeSuggestion(entry.id));
           <text class="from">{{ entry.fromName }} 给你搭了一套</text>
           <text v-if="entry.message" class="fx-note">“{{ entry.message }}”</text>
           <view class="thumbs"><ItemThumb v-for="item in entry.items" :key="item.id" :item="item" :width="56" /></view>
-          <view class="actions"><button class="fx-btn small" @tap="accept(entry)">收下</button><button class="fx-text-btn" @tap="dismiss(entry)">忽略</button></view>
+          <view class="actions"><button class="fx-btn small" @tap="accept(entry)">收下</button><button class="fx-text-btn" @tap="dismiss(entry)">忽略</button><button class="fx-text-btn" @tap="reportEntry(entry)">举报</button></view>
         </view>
       </view>
 
       <view class="fx-section" :class="{ first: !newInbox.length }">
         <text class="fx-title">邀请家人或朋友</text>
-        <text class="fx-note">对方输入邀请码后，可以看你的衣橱并给你搭配建议。只能看在用的衣物，改不了任何东西，你随时可以移除。</text>
+        <text class="fx-note">对方输入邀请码后，可以看你的衣橱并给你搭配建议。只能看在用的衣物的缩略图，看不到你设为“不共享”的衣物，改不了任何东西，你随时可以移除或屏蔽。</text>
         <view v-if="overview.pending" class="code-box">
           <text class="code">{{ overview.pending.code }}</text>
           <view class="code-side"><text class="fx-note">{{ expiry(overview.pending.expiresAt) }}</text><button class="fx-btn ghost small" @tap="copy(overview.pending.code)">复制</button></view>
         </view>
         <button class="fx-btn block gap" :class="{ ghost: !!overview.pending }" @tap="invite">{{ overview.pending ? '重新生成' : '生成邀请码' }}</button>
         <view v-if="overview.viewers.length" class="fx-list">
-          <view v-for="viewer in overview.viewers" :key="viewer.id" class="fx-row"><text class="grow">{{ viewer.name }} 在看你的衣橱</text><button class="fx-text-btn" @tap="leave(viewer.id)">移除</button></view>
+          <view v-for="viewer in overview.viewers" :key="viewer.id" class="fx-row"><text class="grow">{{ viewer.name }} 在看你的衣橱</text><button class="fx-text-btn" @tap="leave(viewer.id, true)">移除</button><button class="fx-text-btn" @tap="more(viewer.id, viewer.name)">更多</button></view>
         </view>
       </view>
 
@@ -138,7 +183,7 @@ const dismiss = (entry: Suggestion) => run(() => removeSuggestion(entry.id));
         <text class="fx-title">加入对方的衣橱</text>
         <view class="join"><input v-model="code" class="fx-input" placeholder="输入 6 位邀请码" maxlength="12" confirm-type="done" @confirm="join" /><button class="fx-btn" @tap="join">加入</button></view>
         <view v-if="overview.following.length" class="fx-list">
-          <view v-for="owner in overview.following" :key="owner.id" class="fx-row"><text class="grow">{{ owner.name }}的衣橱</text><button class="fx-btn ghost small" @tap="open(owner.id)">去看看</button><button class="fx-text-btn" @tap="leave(owner.id)">退出</button></view>
+          <view v-for="owner in overview.following" :key="owner.id" class="fx-row"><text class="grow">{{ owner.name }}的衣橱</text><button class="fx-btn ghost small" @tap="open(owner.id)">去看看</button><button class="fx-text-btn" @tap="leave(owner.id, false)">退出</button><button class="fx-text-btn" @tap="more(owner.id, owner.name)">更多</button></view>
         </view>
       </view>
 
@@ -146,6 +191,13 @@ const dismiss = (entry: Suggestion) => run(() => removeSuggestion(entry.id));
         <text class="fx-title">我发出的建议</text>
         <view class="fx-list">
           <view v-for="entry in sent.slice(0, 5)" :key="entry.id" class="fx-row"><text class="grow">给 {{ entry.toName }}：{{ entry.items.map((item) => item.name).join('、') }}</text><text class="state" :class="{ done: entry.status === 1 }">{{ entry.status === 1 ? '已收下' : '待查看' }}</text><button class="fx-text-btn" @tap="dismiss(entry)">撤回</button></view>
+        </view>
+      </view>
+
+      <view v-if="blocks.length" class="fx-section">
+        <text class="fx-title">已屏蔽</text>
+        <view class="fx-list">
+          <view v-for="entry in blocks" :key="entry.id" class="fx-row"><text class="grow">{{ entry.name }}</text><button class="fx-text-btn" @tap="unblockPerson(entry.id)">取消屏蔽</button></view>
         </view>
       </view>
     </template>

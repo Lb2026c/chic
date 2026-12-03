@@ -62,9 +62,25 @@ describe("备用天气源 Open-Meteo", () => {
 
   it("请求里传了「经度,纬度」就用它，不用默认城市", async () => {
     calls.length = 0;
-    await service({ fetch: () => json(openMeteo()) }).getForecast("121.47,31.23", "当前位置", "today");
+    const result = await service({ fetch: () => json(openMeteo()) }).getForecast("121.47,31.23", "当前位置", "today");
     assert.match(calls[0] ?? "", /latitude=31\.23/);
     assert.match(calls[0] ?? "", /longitude=121\.47/);
+    assert.equal(result.city, "当前位置");
+  });
+
+  it("备用源不能把无法解析的城市 ID 静默换成默认城市天气", async () => {
+    calls.length = 0;
+    const result = await service({ fetch: () => json(openMeteo()) }).getForecast("101020100", "上海", "today");
+    assert.equal(result.source, "unavailable");
+    assert.equal(result.failureReason, "unsupported_location");
+    assert.equal(calls.length, 0, "不能拿秦皇岛天气冒充上海天气");
+  });
+
+  it("默认城市 ID 使用备用坐标时，返回配置里的默认城市名", async () => {
+    const result = await service({ fetch: () => json(openMeteo()) }).getForecast("101091101", "错误城市名", "today");
+    assert.equal(result.source, "live");
+    assert.equal(result.city, "秦皇岛");
+    assert.equal(result.location, "101091101");
   });
 
   it("没有备用源、也没配和风：还是原来的“未配置”", async () => {

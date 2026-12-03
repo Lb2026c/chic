@@ -46,7 +46,15 @@ const setTime = (time: string) => run(() => saveReminder({ enabled: state.value?
 </script>
 
 <template>
-  <view v-if="state && state.bound && state.configured" class="card">
+  <view v-if="state && !state.configured" class="card">
+    <text class="title">别忘了每天看一眼</text>
+    <text class="sub">暂时没有开通消息提醒。把小程序加进微信的「我的小程序」，在微信首页往下拉就能找到它，每天早上点开就是今天的搭配。</text>
+  </view>
+  <view v-else-if="state && !state.bound" class="card">
+    <text class="title">早晨提醒</text>
+    <text class="sub">用微信登录后，可以每天早上收到今天的天气和一套建议。临时账号没有绑定微信，收不到。</text>
+  </view>
+  <view v-else-if="state" class="card">
     <view class="head">
       <view class="copy"><text class="title">早晨提醒</text><text class="sub">每天早上告诉你今天的天气，和一套建议</text></view>
       <switch :key="version" :checked="state.enabled" :disabled="busy" color="#15171a" @change="toggle" />
@@ -59,6 +67,7 @@ const setTime = (time: string) => run(() => saveReminder({ enabled: state.value?
         <button class="more" :disabled="busy" @tap="more">{{ state.quota > 0 ? '再加一次' : '允许再收一次' }}</button>
       </view>
       <text class="note">微信规定，每点一次“允许”只能收到一条。次数用完后，点上面的按钮再允许一次就行。</text>
+      <text v-if="state.city" class="note">提醒里的天气按“{{ state.city }}”预报，不是你当前所在的位置。</text>
     </template>
   </view>
 </template>

@@ -5,8 +5,9 @@ import { ref } from "vue";
 export const offlineState = ref(false);
 
 const INDEX_KEY = "chic.cache.index";
-const MAX_ENTRIES = 24;
-const MAX_BYTES = 300_000;
+// 小程序本地存储总共只有约 10MB（中文按 3 字节算），所以条数和单条大小都要收着用
+const MAX_ENTRIES = 20;
+const MAX_BYTES = 120_000;
 const MAX_AGE = 7 * 24 * 3_600_000;
 let owner = "";
 
@@ -26,7 +27,7 @@ function readIndex(): string[] {
 export function writeCache(path: string, data: unknown) {
   if (!owner) return;
   try {
-    const text = JSON.stringify({ at: Date.now(), data });
+    const text = JSON.stringify({ at: Date.now(), path, data });
     if (text.length > MAX_BYTES) return;
     const key = keyOf(path);
     uni.setStorageSync(key, text);
@@ -40,8 +41,9 @@ export function readCache<T>(path: string): T | undefined {
   try {
     const raw = uni.getStorageSync(keyOf(path));
     if (typeof raw !== "string" || !raw) return undefined;
-    const parsed = JSON.parse(raw) as { at?: number; data?: T };
-    if (typeof parsed.at !== "number" || Date.now() - parsed.at > MAX_AGE) return undefined;
+    const parsed = JSON.parse(raw) as { at?: number; path?: string; data?: T };
+    // 键只是路径的哈希，万一两个不同的请求撞了键，宁可不显示也不能把别的页面的数据显示出来
+    if (parsed.path !== path || typeof parsed.at !== "number" || Date.now() - parsed.at > MAX_AGE) return undefined;
     return parsed.data;
   } catch { return undefined; }
 }
@@ -49,6 +51,9 @@ export function clearOfflineCache() {
   try {
     for (const key of readIndex()) uni.removeStorageSync(key);
     uni.removeStorageSync(INDEX_KEY);
+    // 索引没写成功时（存储满了）会留下没有登记的缓存，按前缀再扫一遍，保证退出登录后一条不剩
+    const stored = (uni as unknown as { getStorageInfoSync?: () => { keys?: string[] } }).getStorageInfoSync?.().keys ?? [];
+    for (const key of stored) if (key.startsWith("chic.cache.")) uni.removeStorageSync(key);
   } catch { /* 忽略 */ }
   offlineState.value = false;
 }

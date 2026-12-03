@@ -4,7 +4,7 @@ import { buildRecommendations, type Check } from "../src/services/recommendation
 
 type Clothing = {
   id: number; category: string; subCategory: string | null; colorName: string | null;
-  colorHex?: string | null; styleTags?: string[] | null;
+  colorHex?: string | null; styleTags: string[] | null;
 };
 
 const scene = (overrides: Partial<Parameters<typeof buildRecommendations>[0]["scene"]>) => ({

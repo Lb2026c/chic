@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import * as schema from "../db/schema.js";
 
@@ -22,6 +22,16 @@ export function moveUserData(previousId: string, nextId: string): void {
     tx.update(schema.wardrobeShare).set({ viewerId: nextId }).where(eq(schema.wardrobeShare.viewerId, previousId)).run();
     tx.update(schema.shareSuggestion).set({ fromUserId: nextId }).where(eq(schema.shareSuggestion.fromUserId, previousId)).run();
     tx.update(schema.shareSuggestion).set({ toUserId: nextId }).where(eq(schema.shareSuggestion.toUserId, previousId)).run();
+    // 屏蔽：已经有同样一条的就保留原有的（update or ignore），剩下的随旧账号一起删掉
+    tx.run(sql`update or ignore user_block set blocker_id = ${nextId} where blocker_id = ${previousId}`);
+    tx.run(sql`update or ignore user_block set blocked_id = ${nextId} where blocked_id = ${previousId}`);
+    tx.update(schema.report).set({ reporterId: nextId }).where(eq(schema.report.reporterId, previousId)).run();
+    tx.update(schema.report).set({ targetUserId: nextId }).where(eq(schema.report.targetUserId, previousId)).run();
+    // 合并后可能出现“自己和自己”的关系（比如游客曾邀请过现在这个账号）：共享、屏蔽、举报都没有意义，清掉
+    tx.delete(schema.wardrobeShare).where(and(eq(schema.wardrobeShare.ownerId, nextId), eq(schema.wardrobeShare.viewerId, nextId))).run();
+    tx.delete(schema.shareSuggestion).where(and(eq(schema.shareSuggestion.fromUserId, nextId), eq(schema.shareSuggestion.toUserId, nextId))).run();
+    tx.run(sql`delete from user_block where blocker_id = ${nextId} and blocked_id = ${nextId}`);
+    tx.delete(schema.report).where(and(eq(schema.report.reporterId, nextId), eq(schema.report.targetUserId, nextId))).run();
     // 偏好以 user_id 为主键：目标账号已设置过偏好时保留它的，游客的丢弃
     if (tx.select({ id: schema.userPref.userId }).from(schema.userPref).where(eq(schema.userPref.userId, nextId)).get()) {
       tx.delete(schema.userPref).where(eq(schema.userPref.userId, previousId)).run();

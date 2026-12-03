@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { anonymous } from "better-auth/plugins";
 import { db } from "./db/index.js";
 import * as schema from "./db/schema.js";
-import { env } from "./env.js";
+import { emailSignupEnabled, env } from "./env.js";
 import { moveUserData } from "./lib/link-account.js";
 
 export const auth = betterAuth({
@@ -13,6 +13,8 @@ export const auth = betterAuth({
   trustedOrigins: [env.FRONTEND_ORIGIN],
   emailAndPassword: {
     enabled: true,
+    // 生产环境且配了微信登录时，不再开放邮箱注册（没有邮箱验证，也没有找回密码）；已有邮箱账号仍可登录
+    disableSignUp: !emailSignupEnabled,
     autoSignIn: true,
     minPasswordLength: 8,
   },

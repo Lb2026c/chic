@@ -115,13 +115,15 @@ function hexDistance(a: string, b: string): number | undefined {
   return Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]);
 }
 type Relation = "same" | "different" | "unknown";
-function colorRelation(probe: DuplicateProbe, item: DuplicateCandidateItem): Relation {
+// near：只能靠色值判断出“很接近”，不如名称一致那么确定
+type ColorRelation = Relation | "near";
+function colorRelation(probe: DuplicateProbe, item: DuplicateCandidateItem): ColorRelation {
   const left = normalizeColor(probe.colorName);
   const right = normalizeColor(item.colorName);
   if (left && right) return left === right ? "same" : "different";
   if (probe.colorHex && item.colorHex) {
     const distance = hexDistance(probe.colorHex, item.colorHex);
-    if (distance !== undefined) return distance <= 48 ? "same" : "different";
+    if (distance !== undefined) return distance === 0 ? "same" : distance <= 48 ? "near" : "different";
   }
   return "unknown";
 }
@@ -158,9 +160,10 @@ export function findDuplicates<T extends DuplicateCandidateItem>(probe: Duplicat
     const color = colorRelation(probe, item);
     const brand = brandRelation(probe, item);
     if (color === "different" || brand === "different") continue;
-    if (nameMatch === "contains" && color !== "same") continue;
+    if (nameMatch === "contains" && color !== "same" && color !== "near") continue;
     const reasons = [nameMatch === "equal" ? "名称相同" : "名称相近"];
     if (color === "same") reasons.push("颜色相同");
+    else if (color === "near") reasons.push("颜色相近");
     if (brand === "same") reasons.push("品牌相同");
     matches.push({ item, level: nameMatch === "equal" && color === "same" ? "high" : "medium", reasons });
   }

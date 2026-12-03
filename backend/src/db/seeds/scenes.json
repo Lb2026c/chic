@@ -8,20 +8,81 @@
     "bundleCode": "interview_season",
     "sourceRef": "行业顾问 / 附录 A",
     "sort": 1,
-    "requiredItems": ["西装外套", "衬衫", "西裤或及膝裙", "皮鞋"],
-    "forbiddenItems": ["运动鞋", "拖鞋", "破洞牛仔", "短裙"],
-    "palette": ["#1F2933", "#FFFFFF", "#3B4A5A", "#C9B79C"],
+    "requiredItems": [
+      "西装外套",
+      "衬衫",
+      "西裤或及膝裙",
+      "皮鞋"
+    ],
+    "forbiddenItems": [
+      "运动鞋",
+      "拖鞋",
+      "破洞牛仔",
+      "短裙"
+    ],
+    "palette": [
+      "#1F2933",
+      "#FFFFFF",
+      "#3B4A5A",
+      "#C9B79C"
+    ],
     "taboos": [
-      { "type": "color", "rule": "避免大面积荧光色与夸张印花", "weight": 10, "source": "行业顾问" },
-      { "type": "item", "rule": "避免运动鞋、拖鞋、破洞牛仔", "weight": 15, "source": "行业顾问" },
-      { "type": "detail", "rule": "避免短裙、过紧版型与浓香水", "weight": 8, "source": "行业顾问" }
+      {
+        "type": "color",
+        "rule": "避免大面积荧光色与夸张印花",
+        "weight": 10,
+        "source": "行业顾问"
+      },
+      {
+        "type": "item",
+        "rule": "避免运动鞋、拖鞋、破洞牛仔",
+        "weight": 15,
+        "source": "行业顾问"
+      },
+      {
+        "type": "detail",
+        "rule": "避免短裙、过紧版型与浓香水",
+        "weight": 8,
+        "source": "行业顾问"
+      }
     ],
     "questions": [
-      { "key": "companyType", "text": "公司类型", "options": ["外资", "国有", "民营"] },
-      { "key": "round", "text": "面试轮次", "options": ["HR 初面", "业务面", "终面"] },
-      { "key": "city", "text": "城市", "options": ["一线", "新一线", "其他"] }
+      {
+        "key": "companyType",
+        "text": "公司类型",
+        "options": [
+          "外资",
+          "国有",
+          "民营"
+        ]
+      },
+      {
+        "key": "round",
+        "text": "面试轮次",
+        "options": [
+          "HR 初面",
+          "业务面",
+          "终面"
+        ]
+      },
+      {
+        "key": "city",
+        "text": "城市",
+        "options": [
+          "一线",
+          "新一线",
+          "其他"
+        ]
+      }
     ],
-    "weightConfig": { "scene_fit": 0.32, "color": 0.18, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.32,
+      "color": 0.18,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "interview_tech",
@@ -32,17 +93,55 @@
     "bundleCode": "interview_season",
     "sourceRef": "场景库 3.2",
     "sort": 2,
-    "requiredItems": ["衬衫或 Polo", "休闲西裤", "简约鞋"],
-    "forbiddenItems": ["全套正装", "大 logo", "褶皱 T 恤"],
-    "palette": ["#FFFFFF", "#2B2B2B", "#5A6B7B", "#C9B79C"],
+    "requiredItems": [
+      "衬衫或 Polo",
+      "休闲西裤",
+      "简约鞋"
+    ],
+    "forbiddenItems": [
+      "全套正装",
+      "大 logo",
+      "褶皱 T 恤"
+    ],
+    "palette": [
+      "#FFFFFF",
+      "#2B2B2B",
+      "#5A6B7B",
+      "#C9B79C"
+    ],
     "taboos": [
-      { "type": "item", "rule": "全套正装过度", "weight": 8, "source": "场景库 3.2" },
-      { "type": "detail", "rule": "避免大 logo 与褶皱 T 恤", "weight": 10, "source": "场景库 3.2" }
+      {
+        "type": "item",
+        "rule": "全套正装过度",
+        "weight": 8,
+        "source": "场景库 3.2"
+      },
+      {
+        "type": "detail",
+        "rule": "避免大 logo 与褶皱 T 恤",
+        "weight": 10,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [
-      { "key": "round", "text": "面试轮次", "options": ["HR 初面", "业务面", "终面"] }
+      {
+        "key": "round",
+        "text": "面试轮次",
+        "options": [
+          "HR 初面",
+          "业务面",
+          "终面"
+        ]
+      }
     ],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "daily_commute",
@@ -52,14 +151,39 @@
     "description": "舒适 + 可外穿，兼顾空调房温差。",
     "sourceRef": "场景库 3.2",
     "sort": 3,
-    "requiredItems": ["舒适上衣", "可外穿外套", "长裤", "舒适鞋"],
-    "forbiddenItems": ["过度暴露", "磨脚新鞋"],
-    "palette": ["#2B2B2B", "#5A6B7B", "#C9B79C", "#FFFFFF"],
+    "requiredItems": [
+      "舒适上衣",
+      "可外穿外套",
+      "长裤",
+      "舒适鞋"
+    ],
+    "forbiddenItems": [
+      "过度暴露",
+      "磨脚新鞋"
+    ],
+    "palette": [
+      "#2B2B2B",
+      "#5A6B7B",
+      "#C9B79C",
+      "#FFFFFF"
+    ],
     "taboos": [
-      { "type": "detail", "rule": "避免过度暴露与磨脚新鞋", "weight": 8, "source": "场景库 3.2" }
+      {
+        "type": "detail",
+        "rule": "避免过度暴露与磨脚新鞋",
+        "weight": 8,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "wedding_guest",
@@ -69,17 +193,53 @@
     "description": "喜庆得体的裙装 / 西装，不抢新人风头。",
     "sourceRef": "场景库 3.2",
     "sort": 4,
-    "requiredItems": ["得体裙装或西装"],
-    "forbiddenItems": ["全白", "全黑", "过于暴露"],
-    "palette": ["#C9B79C", "#8B1E3F", "#2B2B2B", "#FFFFFF"],
+    "requiredItems": [
+      "得体裙装或西装"
+    ],
+    "forbiddenItems": [
+      "全白",
+      "全黑",
+      "过于暴露"
+    ],
+    "palette": [
+      "#C9B79C",
+      "#8B1E3F",
+      "#2B2B2B",
+      "#FFFFFF"
+    ],
     "taboos": [
-      { "type": "color", "rule": "避免全白、全黑", "weight": 15, "source": "场景库 3.2" },
-      { "type": "detail", "rule": "避免过于暴露", "weight": 10, "source": "场景库 3.2" }
+      {
+        "type": "color",
+        "rule": "避免全白、全黑",
+        "weight": 15,
+        "source": "场景库 3.2"
+      },
+      {
+        "type": "detail",
+        "rule": "避免过于暴露",
+        "weight": 10,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [
-      { "key": "role", "text": "身份", "options": ["普通宾客", "伴娘/伴郎", "致辞嘉宾"] }
+      {
+        "key": "role",
+        "text": "身份",
+        "options": [
+          "普通宾客",
+          "伴娘/伴郎",
+          "致辞嘉宾"
+        ]
+      }
     ],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "graduation_defense",
@@ -89,14 +249,38 @@
     "description": "衬衫 + 西裤 / 及膝裙，整洁得体。",
     "sourceRef": "场景库 3.2",
     "sort": 5,
-    "requiredItems": ["衬衫", "西裤或及膝裙"],
-    "forbiddenItems": ["拖鞋", "短裤", "过度休闲"],
-    "palette": ["#FFFFFF", "#2B2B2B", "#3B4A5A", "#C9B79C"],
+    "requiredItems": [
+      "衬衫",
+      "西裤或及膝裙"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "短裤",
+      "过度休闲"
+    ],
+    "palette": [
+      "#FFFFFF",
+      "#2B2B2B",
+      "#3B4A5A",
+      "#C9B79C"
+    ],
     "taboos": [
-      { "type": "item", "rule": "避免拖鞋短裤与过度休闲", "weight": 12, "source": "场景库 3.2" }
+      {
+        "type": "item",
+        "rule": "避免拖鞋短裤与过度休闲",
+        "weight": 12,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "first_date",
@@ -106,16 +290,47 @@
     "description": "干净、有记忆点但不压迫。",
     "sourceRef": "场景库 3.2",
     "sort": 6,
-    "requiredItems": ["干净上衣", "有记忆点单品"],
-    "forbiddenItems": ["过度隆重", "浓香水"],
-    "palette": ["#FFFFFF", "#C9B79C", "#5A6B7B", "#8B1E3F"],
+    "requiredItems": [
+      "干净上衣",
+      "有记忆点单品"
+    ],
+    "forbiddenItems": [
+      "过度隆重",
+      "浓香水"
+    ],
+    "palette": [
+      "#FFFFFF",
+      "#C9B79C",
+      "#5A6B7B",
+      "#8B1E3F"
+    ],
     "taboos": [
-      { "type": "detail", "rule": "避免过度隆重与浓香水", "weight": 8, "source": "场景库 3.2" }
+      {
+        "type": "detail",
+        "rule": "避免过度隆重与浓香水",
+        "weight": 8,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [
-      { "key": "venue", "text": "约会地点", "options": ["餐厅", "咖啡/看展", "户外"] }
+      {
+        "key": "venue",
+        "text": "约会地点",
+        "options": [
+          "餐厅",
+          "咖啡/看展",
+          "户外"
+        ]
+      }
     ],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "friends_gathering",
@@ -125,14 +340,35 @@
     "description": "舒适、有风格。",
     "sourceRef": "场景库 3.2",
     "sort": 7,
-    "requiredItems": ["舒适有风格单品"],
-    "forbiddenItems": ["过度正式"],
-    "palette": ["#2B2B2B", "#C9B79C", "#5A6B7B", "#FFFFFF"],
+    "requiredItems": [
+      "舒适有风格单品"
+    ],
+    "forbiddenItems": [
+      "过度正式"
+    ],
+    "palette": [
+      "#2B2B2B",
+      "#C9B79C",
+      "#5A6B7B",
+      "#FFFFFF"
+    ],
     "taboos": [
-      { "type": "detail", "rule": "避免过度正式", "weight": 6, "source": "场景库 3.2" }
+      {
+        "type": "detail",
+        "rule": "避免过度正式",
+        "weight": 6,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "class_library",
@@ -142,14 +378,36 @@
     "description": "舒适、安静色。",
     "sourceRef": "场景库 3.2",
     "sort": 8,
-    "requiredItems": ["舒适上衣", "长裤"],
-    "forbiddenItems": ["拖鞋"],
-    "palette": ["#5A6B7B", "#C9B79C", "#2B2B2B", "#FFFFFF"],
+    "requiredItems": [
+      "舒适上衣",
+      "长裤"
+    ],
+    "forbiddenItems": [
+      "拖鞋"
+    ],
+    "palette": [
+      "#5A6B7B",
+      "#C9B79C",
+      "#2B2B2B",
+      "#FFFFFF"
+    ],
     "taboos": [
-      { "type": "item", "rule": "部分校园禁拖鞋", "weight": 6, "source": "场景库 3.2" }
+      {
+        "type": "item",
+        "rule": "部分校园禁拖鞋",
+        "weight": 6,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "travel_citywalk",
@@ -159,14 +417,37 @@
     "description": "好走鞋 + 可叠穿。",
     "sourceRef": "场景库 3.2",
     "sort": 9,
-    "requiredItems": ["好走鞋", "可叠穿单品"],
-    "forbiddenItems": ["高跟鞋", "过多配饰"],
-    "palette": ["#C9B79C", "#5A6B7B", "#2B2B2B", "#FFFFFF"],
+    "requiredItems": [
+      "好走鞋",
+      "可叠穿单品"
+    ],
+    "forbiddenItems": [
+      "高跟鞋",
+      "过多配饰"
+    ],
+    "palette": [
+      "#C9B79C",
+      "#5A6B7B",
+      "#2B2B2B",
+      "#FFFFFF"
+    ],
     "taboos": [
-      { "type": "item", "rule": "避免高跟鞋与过多配饰", "weight": 8, "source": "场景库 3.2" }
+      {
+        "type": "item",
+        "rule": "避免高跟鞋与过多配饰",
+        "weight": 8,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   },
   {
     "code": "spring_festival",
@@ -176,14 +457,1593 @@
     "description": "喜庆但不俗气。",
     "sourceRef": "场景库 3.2",
     "sort": 10,
-    "requiredItems": ["喜庆色单品"],
-    "forbiddenItems": ["全黑", "破洞元素"],
-    "palette": ["#B22222", "#C9B79C", "#FFFFFF", "#2B2B2B"],
+    "requiredItems": [
+      "喜庆色单品"
+    ],
+    "forbiddenItems": [
+      "全黑",
+      "破洞元素"
+    ],
+    "palette": [
+      "#B22222",
+      "#C9B79C",
+      "#FFFFFF",
+      "#2B2B2B"
+    ],
     "taboos": [
-      { "type": "color", "rule": "避免全黑", "weight": 10, "source": "场景库 3.2" },
-      { "type": "detail", "rule": "避免破洞元素", "weight": 8, "source": "场景库 3.2" }
+      {
+        "type": "color",
+        "rule": "避免全黑",
+        "weight": 10,
+        "source": "场景库 3.2"
+      },
+      {
+        "type": "detail",
+        "rule": "避免破洞元素",
+        "weight": 8,
+        "source": "场景库 3.2"
+      }
     ],
     "questions": [],
-    "weightConfig": { "scene_fit": 0.3, "color": 0.2, "silhouette": 0.2, "detail": 0.15, "accessory": 0.1, "vibe": 0.05 }
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "business_meeting",
+    "name": "商务会议",
+    "category": "work",
+    "formality": 4,
+    "description": "得体利落，深色外套配浅色衬衫。",
+    "sourceRef": "场景库 扩充",
+    "sort": 11,
+    "requiredItems": [
+      "衬衫",
+      "西裤或及膝裙",
+      "西装外套",
+      "皮鞋"
+    ],
+    "forbiddenItems": [
+      "运动鞋",
+      "拖鞋",
+      "破洞牛仔"
+    ],
+    "palette": [
+      "#1F2933",
+      "#FFFFFF",
+      "#3B4A5A",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "detail",
+        "rule": "避免牛仔裤、运动鞋和大面积亮色",
+        "weight": 7,
+        "source": "场景库 扩充"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "weekend_casual",
+    "name": "周末休闲",
+    "category": "life",
+    "formality": 1,
+    "description": "放松但不邋遢。",
+    "sourceRef": "场景库 扩充",
+    "sort": 12,
+    "requiredItems": [
+      "T 恤或卫衣",
+      "休闲裤或牛仔裤",
+      "舒适鞋"
+    ],
+    "forbiddenItems": [],
+    "palette": [
+      "#5A6B7B",
+      "#C9B79C",
+      "#2B2B2B",
+      "#FFFFFF"
+    ],
+    "taboos": [
+      {
+        "type": "detail",
+        "rule": "避免起球变形的旧衣服",
+        "weight": 7,
+        "source": "场景库 扩充"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "sports_fitness",
+    "name": "运动健身",
+    "category": "life",
+    "formality": 1,
+    "description": "弹性好、吸汗、有支撑。",
+    "sourceRef": "场景库 扩充",
+    "sort": 13,
+    "requiredItems": [
+      "速干上衣",
+      "运动裤",
+      "运动鞋"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "高跟鞋"
+    ],
+    "palette": [
+      "#2B2B2B",
+      "#5A6B7B",
+      "#FFFFFF",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "detail",
+        "rule": "避免牛仔布和厚棉卫衣",
+        "weight": 7,
+        "source": "场景库 扩充"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "family_dinner",
+    "name": "家庭聚餐",
+    "category": "social",
+    "formality": 2,
+    "description": "得体亲切，坐久了也舒服。",
+    "sourceRef": "场景库 扩充",
+    "sort": 14,
+    "requiredItems": [
+      "针织衫或衬衫",
+      "休闲裤或裙",
+      "舒适鞋"
+    ],
+    "forbiddenItems": [
+      "过度暴露"
+    ],
+    "palette": [
+      "#C9B79C",
+      "#5A6B7B",
+      "#8B1E3F",
+      "#FFFFFF"
+    ],
+    "taboos": [
+      {
+        "type": "detail",
+        "rule": "避免过度暴露和太紧的衣服",
+        "weight": 7,
+        "source": "场景库 扩充"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "hiking_outdoor",
+    "name": "户外徒步",
+    "category": "life",
+    "formality": 1,
+    "description": "分层、防风、好活动。",
+    "sourceRef": "场景库 扩充",
+    "sort": 15,
+    "requiredItems": [
+      "速干上衣",
+      "速干裤",
+      "防风外套",
+      "防滑鞋"
+    ],
+    "forbiddenItems": [
+      "高跟鞋",
+      "拖鞋"
+    ],
+    "palette": [
+      "#4A5A3F",
+      "#2B2B2B",
+      "#5A6B7B",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "detail",
+        "rule": "避免牛仔裤和没穿过的新鞋",
+        "weight": 7,
+        "source": "场景库 扩充"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "party_evening",
+    "name": "晚宴 / 派对",
+    "category": "formal",
+    "formality": 4,
+    "description": "有一处亮点，其余简洁。",
+    "sourceRef": "场景库 扩充",
+    "sort": 16,
+    "requiredItems": [
+      "质感连衣裙或衬衫西装",
+      "皮鞋或浅口鞋"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "运动鞋"
+    ],
+    "palette": [
+      "#2B2B2B",
+      "#8B1E3F",
+      "#C9B79C",
+      "#FFFFFF"
+    ],
+    "taboos": [
+      {
+        "type": "detail",
+        "rule": "避免拖鞋和运动鞋",
+        "weight": 7,
+        "source": "场景库 扩充"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "client_visit",
+    "name": "拜访客户",
+    "category": "work",
+    "formality": 3,
+    "description": "上门拜访、谈合作：干净合身，显得靠谱但不拘谨。",
+    "sourceRef": "穿搭常识",
+    "sort": 17,
+    "requiredItems": [
+      "衬衫或针织衫",
+      "休闲西裤",
+      "皮鞋或乐福鞋"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "破洞牛仔",
+      "运动套装",
+      "夸张印花"
+    ],
+    "palette": [
+      "#1F2933",
+      "#FFFFFF",
+      "#6B7C93",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免皱巴巴的衬衫",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免过于花哨的配饰",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免运动套装",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "presentation_speech",
+    "name": "演讲 / 汇报",
+    "category": "work",
+    "formality": 4,
+    "description": "站在台上被人看着：上身干净有型，颜色不抢内容。",
+    "sourceRef": "穿搭常识",
+    "sort": 18,
+    "requiredItems": [
+      "合身上衣",
+      "直筒裤",
+      "好走的鞋"
+    ],
+    "forbiddenItems": [
+      "细条纹密集的衣服",
+      "大 logo",
+      "过亮荧光色"
+    ],
+    "palette": [
+      "#1F2933",
+      "#FFFFFF",
+      "#3B4A5A",
+      "#B5472B"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免细密条纹（上镜会晃眼）",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免大面积 logo",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免会发出声音的首饰和高跟",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "internship_first_day",
+    "name": "实习 / 入职第一天",
+    "category": "work",
+    "formality": 3,
+    "description": "先观察再调整：整洁的商务休闲，别太随意也别过度正式。",
+    "sourceRef": "穿搭常识",
+    "sort": 19,
+    "requiredItems": [
+      "衬衫或针织",
+      "休闲裤",
+      "干净的鞋"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "背心",
+      "破洞牛仔",
+      "过短下装"
+    ],
+    "palette": [
+      "#3B4A5A",
+      "#FFFFFF",
+      "#C9B79C",
+      "#6B7C93"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免拖鞋、背心",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免破洞和过短的下装",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免香水太浓",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "online_meeting",
+    "name": "线上会议",
+    "category": "work",
+    "formality": 2,
+    "description": "镜头里主要是上半身：领口干净、颜色不发灰。",
+    "sourceRef": "穿搭常识",
+    "sort": 20,
+    "requiredItems": [
+      "纯色上衣",
+      "整洁的领口"
+    ],
+    "forbiddenItems": [
+      "细密条纹",
+      "纯白大面积",
+      "过亮荧光"
+    ],
+    "palette": [
+      "#3B4A5A",
+      "#EDEAE0",
+      "#6B7C93",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免细密条纹和格子（镜头里会闪）",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免全身纯白（会过曝）",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免松垮领口",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "job_fair",
+    "name": "招聘会 / 宣讲会",
+    "category": "work",
+    "formality": 3,
+    "description": "要站、要走、要递简历：有正装感但鞋要好走。",
+    "sourceRef": "穿搭常识",
+    "sort": 21,
+    "requiredItems": [
+      "衬衫",
+      "西裤",
+      "好走的皮鞋或乐福鞋",
+      "简单的包"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "短裙",
+      "背心",
+      "荧光色"
+    ],
+    "palette": [
+      "#1F2933",
+      "#FFFFFF",
+      "#6B7C93",
+      "#B3B2AA"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免新鞋磨脚",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免过短的裙子",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免包太大太重",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "graduation_ceremony",
+    "name": "毕业典礼",
+    "category": "formal",
+    "formality": 4,
+    "description": "学士服里面也要得体：领口别太高，鞋要走得稳。",
+    "sourceRef": "穿搭常识",
+    "sort": 22,
+    "requiredItems": [
+      "浅色衬衫或连衣裙",
+      "深色下装",
+      "舒适的鞋"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "过高的领口",
+      "大面积印花"
+    ],
+    "palette": [
+      "#1F2933",
+      "#FFFFFF",
+      "#B5472B",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免高领或厚领子（学士服会堆）",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免拖鞋和过于运动的鞋",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免会遮住学位服的长外套",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "funeral",
+    "name": "吊唁 / 追思",
+    "category": "formal",
+    "formality": 5,
+    "description": "素净庄重：深色、无图案、无闪光，宁可保守。",
+    "sourceRef": "穿搭常识",
+    "sort": 23,
+    "requiredItems": [
+      "黑或深灰的上衣和下装",
+      "素色皮鞋"
+    ],
+    "forbiddenItems": [
+      "大红大紫",
+      "亮片",
+      "印花",
+      "运动鞋"
+    ],
+    "palette": [
+      "#15171A",
+      "#45484C",
+      "#8C8C8C",
+      "#FFFFFF"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免鲜艳的颜色和闪光面料",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免大面积印花和 logo",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免运动鞋、拖鞋",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "annual_party",
+    "name": "公司年会",
+    "category": "formal",
+    "formality": 3,
+    "description": "有一点节日感，但别抢领导的风头。",
+    "sourceRef": "穿搭常识",
+    "sort": 24,
+    "requiredItems": [
+      "有质感的上衣",
+      "整洁的下装",
+      "皮鞋或靴子"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "运动套装",
+      "过度暴露"
+    ],
+    "palette": [
+      "#1F2933",
+      "#B5472B",
+      "#C9B79C",
+      "#FFFFFF"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免拖鞋和运动套装",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免过于暴露的款式",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免全身亮片",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "blind_date",
+    "name": "相亲",
+    "category": "social",
+    "formality": 3,
+    "description": "干净、亲和、有一点用心：别太隆重也别太随便。",
+    "sourceRef": "穿搭常识",
+    "sort": 25,
+    "requiredItems": [
+      "干净的上衣",
+      "合身的下装",
+      "整洁的鞋"
+    ],
+    "forbiddenItems": [
+      "夸张印花",
+      "运动套装",
+      "皱巴巴的衣服"
+    ],
+    "palette": [
+      "#6B7C93",
+      "#FFFFFF",
+      "#C9B79C",
+      "#B5472B"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免皱和旧的衣服",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免过浓的香水",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免夸张的潮牌",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "anniversary_dinner",
+    "name": "纪念日晚餐",
+    "category": "social",
+    "formality": 4,
+    "description": "比平时认真一点：有质感、有细节，坐下来也好看。",
+    "sourceRef": "穿搭常识",
+    "sort": 26,
+    "requiredItems": [
+      "质感上衣",
+      "整洁下装",
+      "皮鞋或浅口鞋"
+    ],
+    "forbiddenItems": [
+      "运动鞋",
+      "拖鞋",
+      "过休闲的卫衣"
+    ],
+    "palette": [
+      "#1F2933",
+      "#B5472B",
+      "#C9B79C",
+      "#FFFFFF"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免运动鞋和拖鞋",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免过休闲的卫衣和 T 恤",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免香水过浓",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "birthday_party",
+    "name": "生日派对",
+    "category": "social",
+    "formality": 2,
+    "description": "轻松有趣，可以有一件亮色或有设计感的单品。",
+    "sourceRef": "穿搭常识",
+    "sort": 27,
+    "requiredItems": [
+      "舒服的上衣",
+      "牛仔裤或半裙",
+      "板鞋"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "过正式的西装"
+    ],
+    "palette": [
+      "#B5472B",
+      "#F3E9D2",
+      "#6B7C93",
+      "#15171A"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免过正式的西装",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免拖鞋",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免一身都是亮色",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "meet_parents",
+    "name": "见家长",
+    "category": "social",
+    "formality": 3,
+    "description": "得体、乖巧、不张扬：长辈眼里干净整洁最重要。",
+    "sourceRef": "穿搭常识",
+    "sort": 28,
+    "requiredItems": [
+      "干净的上衣",
+      "长裤或及膝裙",
+      "整洁的鞋"
+    ],
+    "forbiddenItems": [
+      "露肩",
+      "过短",
+      "破洞",
+      "夸张发色配饰"
+    ],
+    "palette": [
+      "#6B7C93",
+      "#FFFFFF",
+      "#C9B79C",
+      "#45484C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免破洞、露肩、过短",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免夸张的潮牌和印花",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免鞋子脏旧",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "bar_night",
+    "name": "酒吧 / 夜场",
+    "category": "social",
+    "formality": 3,
+    "description": "夜晚灯光暗，质感和剪裁比颜色更重要。",
+    "sourceRef": "穿搭常识",
+    "sort": 29,
+    "requiredItems": [
+      "有质感的上衣",
+      "深色下装",
+      "皮鞋或短靴"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "运动套装",
+      "荧光色"
+    ],
+    "palette": [
+      "#15171A",
+      "#45484C",
+      "#B5472B",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免拖鞋和运动套装",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免过宽松的衣服（显邋遢）",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免鞋底太吵的鞋",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "concert_festival",
+    "name": "音乐节 / 演唱会",
+    "category": "social",
+    "formality": 1,
+    "description": "站一整天：透气耐脏，鞋要稳，包要小。",
+    "sourceRef": "穿搭常识",
+    "sort": 30,
+    "requiredItems": [
+      "T 恤",
+      "耐脏的长裤或短裤",
+      "舒适运动鞋",
+      "小斜挎包"
+    ],
+    "forbiddenItems": [
+      "新鞋",
+      "高跟",
+      "大包",
+      "易皱易脏的浅色"
+    ],
+    "palette": [
+      "#15171A",
+      "#6B7C93",
+      "#F3E9D2",
+      "#B5472B"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免新鞋（磨脚）",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免高跟鞋",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免大包和易脏的白色",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "exam_day",
+    "name": "考试日",
+    "category": "life",
+    "formality": 1,
+    "description": "舒适不分心：好脱好穿，教室里冷热不定。",
+    "sourceRef": "穿搭常识",
+    "sort": 31,
+    "requiredItems": [
+      "柔软的上衣",
+      "舒适长裤",
+      "穿惯了的鞋",
+      "一件薄外套"
+    ],
+    "forbiddenItems": [
+      "新衣服新鞋",
+      "过紧",
+      "带响声的配饰"
+    ],
+    "palette": [
+      "#6B7C93",
+      "#FFFFFF",
+      "#C9B79C",
+      "#45484C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免第一次穿的新衣服",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免过紧的腰带和裤子",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免叮当作响的首饰",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "errand_home",
+    "name": "买菜 / 社区跑腿",
+    "category": "life",
+    "formality": 1,
+    "description": "随手出门：舒服、耐脏、好换洗，别太邋遢。",
+    "sourceRef": "穿搭常识",
+    "sort": 32,
+    "requiredItems": [
+      "T 恤或卫衣",
+      "休闲裤",
+      "舒适的鞋"
+    ],
+    "forbiddenItems": [
+      "破洞到露内裤",
+      "睡衣出门",
+      "拖鞋（雨天）"
+    ],
+    "palette": [
+      "#6B7C93",
+      "#F3E9D2",
+      "#45484C",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免睡衣出门",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免破洞过大",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免雨天穿拖鞋",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "beach_vacation",
+    "name": "海边度假",
+    "category": "life",
+    "formality": 2,
+    "description": "轻、薄、快干：防晒比好看更重要，晚上带一件外套。",
+    "sourceRef": "穿搭常识",
+    "sort": 33,
+    "requiredItems": [
+      "透气上衣",
+      "短裤或长裙",
+      "凉鞋或拖鞋",
+      "遮阳帽"
+    ],
+    "forbiddenItems": [
+      "厚重牛仔",
+      "深色紧身",
+      "皮鞋"
+    ],
+    "palette": [
+      "#6BA3BE",
+      "#F3E9D2",
+      "#FFFFFF",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免厚重牛仔和深色紧身",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免忘记防晒",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免新凉鞋磨脚",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "ski_trip",
+    "name": "滑雪 / 雪地",
+    "category": "life",
+    "formality": 2,
+    "description": "保暖、防水、防风：分层最重要，别穿棉。",
+    "sourceRef": "穿搭常识",
+    "sort": 34,
+    "requiredItems": [
+      "速干内层",
+      "抓绒或厚针织",
+      "防水外套",
+      "防水手套"
+    ],
+    "forbiddenItems": [
+      "纯棉内衣",
+      "牛仔裤",
+      "普通运动鞋"
+    ],
+    "palette": [
+      "#1F2933",
+      "#E8F0F7",
+      "#B5472B",
+      "#6B7C93"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免纯棉（出汗后发冷）",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免牛仔裤（湿了又冷又重）",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免没有防水的鞋",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "camping",
+    "name": "露营",
+    "category": "life",
+    "formality": 2,
+    "description": "耐脏、好活动、能分层：晚上温差大，比白天低 8 到 10 度。",
+    "sourceRef": "穿搭常识",
+    "sort": 35,
+    "requiredItems": [
+      "速干上衣",
+      "耐脏长裤",
+      "防水鞋",
+      "防风外套"
+    ],
+    "forbiddenItems": [
+      "浅色易脏",
+      "牛仔裤",
+      "拖鞋"
+    ],
+    "palette": [
+      "#5C6B45",
+      "#C9B79C",
+      "#45484C",
+      "#F3E9D2"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免浅色易脏的衣服",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免牛仔裤（湿了不干）",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免夜里只穿短袖",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "long_flight",
+    "name": "长途飞行",
+    "category": "life",
+    "formality": 1,
+    "description": "宽松、柔软、能叠穿：机舱冷，落地后可能热。",
+    "sourceRef": "穿搭常识",
+    "sort": 36,
+    "requiredItems": [
+      "宽松的上衣",
+      "弹性长裤",
+      "好穿脱的鞋",
+      "一件外套"
+    ],
+    "forbiddenItems": [
+      "紧身牛仔裤",
+      "高跟鞋",
+      "带金属配件的衣服"
+    ],
+    "palette": [
+      "#6B7C93",
+      "#F3E9D2",
+      "#45484C",
+      "#C9B79C"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免紧身牛仔裤",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免高跟鞋",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免过多金属（过安检麻烦）",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "museum_cafe",
+    "name": "看展 / 咖啡馆",
+    "category": "life",
+    "formality": 2,
+    "description": "文艺随性但整洁：一两件有质感的单品就够。",
+    "sourceRef": "穿搭常识",
+    "sort": 37,
+    "requiredItems": [
+      "质感上衣",
+      "休闲长裤或半裙",
+      "舒适的鞋"
+    ],
+    "forbiddenItems": [
+      "破洞过大",
+      "过度运动",
+      "荧光色"
+    ],
+    "palette": [
+      "#C9B79C",
+      "#F3E9D2",
+      "#45484C",
+      "#6B7C93"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免荧光和夸张印花",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免鞋底太响",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免包太大（展馆要寄存）",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "rainy_day",
+    "name": "雨天出行",
+    "category": "life",
+    "formality": 2,
+    "description": "防水、快干、不拖地：裤脚和鞋最容易湿。",
+    "sourceRef": "穿搭常识",
+    "sort": 38,
+    "requiredItems": [
+      "防水外套",
+      "快干长裤",
+      "防水鞋",
+      "小伞或雨衣"
+    ],
+    "forbiddenItems": [
+      "拖鞋",
+      "白色长裤",
+      "过长的裤脚",
+      "麂皮鞋"
+    ],
+    "palette": [
+      "#45484C",
+      "#6B7C93",
+      "#F3E9D2",
+      "#B5472B"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免麂皮、帆布鞋（一湿就废）",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免拖地的长裤脚",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免浅色长裤（溅泥明显）",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "christmas_newyear",
+    "name": "圣诞 / 跨年",
+    "category": "festival",
+    "formality": 3,
+    "description": "有一点节日色：红、绿、金、酒红，用在一件单品上就好。",
+    "sourceRef": "穿搭常识",
+    "sort": 39,
+    "requiredItems": [
+      "针织或质感上衣",
+      "深色长裤或半裙",
+      "皮鞋或靴子"
+    ],
+    "forbiddenItems": [
+      "全身红绿搭配（太像圣诞装）",
+      "拖鞋"
+    ],
+    "palette": [
+      "#8C2F1F",
+      "#1F4D36",
+      "#C9B79C",
+      "#15171A"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免全身红加绿（像圣诞装）",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免拖鞋和运动鞋",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免一身亮片",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
+  },
+  {
+    "code": "valentines",
+    "name": "情人节",
+    "category": "festival",
+    "formality": 3,
+    "description": "精心但不刻意：柔和的颜色，一个小心思的细节。",
+    "sourceRef": "穿搭常识",
+    "sort": 40,
+    "requiredItems": [
+      "质感上衣",
+      "整洁下装",
+      "干净的鞋"
+    ],
+    "forbiddenItems": [
+      "运动套装",
+      "拖鞋",
+      "破洞",
+      "一身亮色"
+    ],
+    "palette": [
+      "#B5472B",
+      "#F3E9D2",
+      "#15171A",
+      "#E7C9C0"
+    ],
+    "taboos": [
+      {
+        "type": "item",
+        "rule": "避免运动套装",
+        "weight": 12,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "detail",
+        "rule": "避免拖鞋",
+        "weight": 10,
+        "source": "穿搭常识"
+      },
+      {
+        "type": "color",
+        "rule": "避免过浓的香水",
+        "weight": 8,
+        "source": "穿搭常识"
+      }
+    ],
+    "questions": [],
+    "weightConfig": {
+      "scene_fit": 0.3,
+      "color": 0.2,
+      "silhouette": 0.2,
+      "detail": 0.15,
+      "accessory": 0.1,
+      "vibe": 0.05
+    }
   }
 ]

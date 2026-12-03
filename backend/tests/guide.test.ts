@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -238,14 +239,14 @@ test("指南接口：用上衣橱；待洗的不参与，但指定围绕的会�
 test("偏好：默认为空，保存后读取到；场合和风格必须合法；指南会按偏好避开颜色", async () => {
   const cookie = await guest();
   const empty = (await call("/api/v1/prefs", { cookie })).body.data;
-  assert.deepEqual(empty, { scenes: [], styles: [], avoidColors: [], set: false });
+  assert.deepEqual(empty, { scenes: [], styles: [], avoidColors: [], gender: "any", set: false });
   assert.equal((await call("/api/v1/prefs")).status, 401);
   assert.equal((await call("/api/v1/prefs", { method: "PUT", cookie, json: { scenes: ["no_such"], styles: [], avoidColors: [] } })).status, 404);
   assert.equal((await call("/api/v1/prefs", { method: "PUT", cookie, json: { scenes: [], styles: ["朋克"], avoidColors: [] } })).status, 400);
   assert.equal((await call("/api/v1/prefs", { method: "PUT", cookie, json: { scenes: [], styles: [], avoidColors: Array.from({ length: 7 }, (_, index) => `色${index}`) } })).status, 400);
   const saved = await call("/api/v1/prefs", { method: "PUT", cookie, json: { scenes: ["daily_commute", "first_date", "daily_commute"], styles: ["简约", "简约"], avoidColors: ["黑"] } });
   assert.equal(saved.status, 200, saved.text);
-  assert.deepEqual(saved.body.data, { scenes: ["daily_commute", "first_date"], styles: ["简约"], avoidColors: ["黑"], set: true });
+  assert.deepEqual(saved.body.data, { scenes: ["daily_commute", "first_date"], styles: ["简约"], avoidColors: ["黑"], gender: "any", set: true });
   const again = await call("/api/v1/prefs", { method: "PUT", cookie, json: { scenes: [], styles: [], avoidColors: ["粉"] } });
   assert.deepEqual(again.body.data.avoidColors, ["粉"], "再次保存是覆盖");
   await call("/api/v1/prefs", { method: "PUT", cookie, json: { scenes: [], styles: [], avoidColors: ["黑"] } });
@@ -316,4 +317,19 @@ test("推荐：缺件时给出具体的颜色建议", async () => {
   assert.ok(Array.isArray(first.missingAdvice) && first.missingAdvice.length > 0);
   assert.ok(first.missingAdvice.every((entry: { label: string; hint: string }) => entry.label && entry.hint.includes("颜色选")));
   assert.equal(new Set(first.missingAdvice.map((entry: { category: string }) => entry.category)).size, first.missingAdvice.length, "同一类只写一次");
+});
+
+test("指南：每个场合在任何气温、任何穿搭类型下都有公式，男装不出现连衣裙", () => {
+  const seeds = JSON.parse(readFileSync(new URL("../src/db/seeds/scenes.json", import.meta.url), "utf8")) as Array<{ code: string; name: string }>;
+  assert.ok(seeds.length >= 16);
+  for (const seed of seeds) {
+    for (const temperature of [undefined, -20, 0, 10, 20, 30, 40]) {
+      for (const gender of ["any", "female", "male"] as const) {
+        const guide = buildGuide({ scene: scene(seed.code, seed.name), temperature, wardrobe: [], pieces: [], anchorIds: [], prefs: { styles: [], avoidColors: [], gender } });
+        const where = `${seed.code} ${temperature ?? "无气温"} ${gender}`;
+        assert.ok(guide.formulas.length > 0, `${where}：没有公式`);
+        if (gender === "male") assert.ok(guide.formulas.every((formula) => formula.slots.every((slot) => slot.category !== "dress")), `${where}：男装出现了连衣裙`);
+      }
+    }
+  }
 });

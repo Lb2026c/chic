@@ -18,16 +18,20 @@ const checked = ref<Record<string, boolean>>({});
 
 const essentials = computed(() => ["证件和钱包", "手机和充电器", "洗漱用品", "常用药", ...(rain.value ? ["雨伞"] : [])]);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-function stepMin(delta: number) { tempMin.value = clamp(tempMin.value + delta, -30, 45); if (tempMax.value < tempMin.value) tempMax.value = tempMin.value; }
-function stepMax(delta: number) { tempMax.value = clamp(tempMax.value + delta, -30, 50); if (tempMin.value > tempMax.value) tempMin.value = tempMax.value; }
+// 用户自己调过气温之后，晚到的预报不能再把它改回去
+let touched = false;
+function stepMin(delta: number) { touched = true; tempMin.value = clamp(tempMin.value + delta, -30, 45); if (tempMax.value < tempMin.value) tempMax.value = tempMin.value; }
+function stepMax(delta: number) { touched = true; tempMax.value = clamp(tempMax.value + delta, -30, 50); if (tempMin.value > tempMax.value) tempMin.value = tempMax.value; }
 
 // 出行的目的地和日期可能和现在不一样，所以气温仍然能调；但进来时先按当前位置明天的预报填好，不用从零开始
 async function useTomorrow(quiet = false) {
   try {
     const weather = await getForecast("tomorrow");
+    if (quiet && touched) return;
     if (weather.tempMin == null || weather.tempMax == null) { if (!quiet) toast("暂时没有天气预报，请手动填写"); return; }
     tempMin.value = Math.round(weather.tempMin); tempMax.value = Math.round(weather.tempMax);
     rain.value = (weather.precipMm ?? 0) > 0.5 || /雨/.test(weather.text ?? "");
+    touched = false;
     if (!quiet) toast(`已填入 ${weather.city} 明天的预报`);
   } catch { if (!quiet) toast("天气读取失败，请手动填写"); }
 }

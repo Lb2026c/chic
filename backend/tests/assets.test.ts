@@ -144,6 +144,20 @@ test("删除图片同时删掉缩略图；仍被引用时不能删", async () =>
   assert.equal(existsSync(join(uploads, `${free.id}.thumb.jpg`)), false, "缩略图也要删除");
 });
 
+test("删除图片与新增引用并发时，不会留下指向已删文件的衣物", async () => {
+  const cookie = await guest();
+  const body = await noisyJpeg(64, 64);
+  for (let index = 0; index < 5; index++) {
+    const created = await upload(cookie, body);
+    const [item, removed] = await Promise.all([
+      fetch(`${baseUrl}/api/v1/wardrobe/items`, { method: "POST", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify({ category: "top", imageUrl: created.url }) }),
+      fetch(`${baseUrl}${created.url}`, { method: "DELETE", headers: { Origin: origin, Cookie: cookie } }),
+    ]);
+    assert.ok((item.status === 201 && removed.status === 409) || (item.status === 404 && removed.status === 200), `衣物 ${item.status}，删除 ${removed.status}`);
+    assert.equal((await get(created.url, cookie)).status, item.status === 201 ? 200 : 404);
+  }
+});
+
 test("孤儿图片清理：只删超时且无人引用的；预览模式不删除", async () => {
   const cookie = await guest();
   const body = await noisyJpeg(600, 600);

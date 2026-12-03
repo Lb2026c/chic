@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { onMounted, ref } from "vue";
 import { checkPurchase, type PrecheckResult } from "../../services/insights";
 import { swatchFromName } from "../../utils/color";
 import { go } from "../../utils/navigation";
-import ColorDot from "../ColorDot.vue";
+import { takePrecheckSeed } from "../../utils/precheck";
 import ItemThumb from "../ItemThumb.vue";
+import ChoiceField from "../ChoiceField.vue";
 
 const categories = [{ key: "top", label: "上装" }, { key: "bottom", label: "下装" }, { key: "dress", label: "连衣裙" }, { key: "outerwear", label: "外套" }, { key: "shoes", label: "鞋" }, { key: "bag", label: "包" }, { key: "accessory", label: "配饰" }];
 const colors = ["黑色", "白色", "灰色", "米色", "卡其", "棕色", "藏青", "蓝色", "红色", "粉色", "绿色", "黄色", "紫色"];
@@ -24,16 +25,26 @@ async function run() {
   catch (e) { error.value = e instanceof Error ? e.message : "查询失败，请重试"; }
   finally { busy.value = false; }
 }
+// 从“今天穿什么”点“买前参考”过来的：带着想买的那一件，打开就查
+onMounted(() => {
+  const seed = takePrecheckSeed();
+  if (!seed) return;
+  category.value = seed.category;
+  if (seed.color) color.value = seed.color;
+  if (seed.name) name.value = seed.name;
+  void run();
+});
+const colorChoices = colors.map((name) => ({ key: name, label: name, swatch: swatchFromName(name) || undefined }));
+function setCategory(value: string | string[]) { if (typeof value === "string" && value) { category.value = value; result.value = null; } }
+function setColor(value: string | string[]) { color.value = typeof value === "string" ? value : ""; result.value = null; }
 function pickColor(value: string) { color.value = color.value === value ? "" : value; result.value = null; }
 </script>
 
 <template>
   <view>
     <text class="fx-note lead">逛街时先查一下：衣橱里有没有类似的，买了能多搭出几套。</text>
-    <text class="fx-label">类别</text>
-    <view class="fx-chips"><button v-for="option in categories" :key="option.key" class="fx-chip" :class="{ on: category === option.key }" :aria-pressed="category === option.key" @tap="category = option.key; result = null">{{ option.label }}</button></view>
-    <text class="fx-label">颜色</text>
-    <view class="fx-chips"><button v-for="value in colors" :key="value" class="fx-chip" :class="{ on: color === value }" :aria-pressed="color === value" @tap="pickColor(value)"><ColorDot v-if="color !== value" :color="swatchFromName(value)" />{{ value }}</button></view>
+    <ChoiceField label="类别" :options="categories" :model-value="category" @update:model-value="setCategory" />
+    <ChoiceField label="颜色" :options="colorChoices" :model-value="color" empty="不限" clearable @update:model-value="setColor" />
     <text class="fx-label">名称（选填）</text>
     <input v-model="name" class="fx-input" placeholder="例如：衬衫、牛仔裤" maxlength="48" confirm-type="search" @confirm="run" />
     <button class="fx-btn block run" :disabled="busy" @tap="run">{{ busy ? '正在查询…' : '看看值不值得买' }}</button>

@@ -2,11 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
-import { auth } from "../auth.js";
-import type { Session } from "../auth.js";
+import { auth, type Session } from "../auth.js";
 import { db } from "../db/index.js";
 import { account, user } from "../db/schema.js";
-import { env, isProd } from "../env.js";
+import { env, guestEnabled, isProd } from "../env.js";
 import { asyncHandler } from "../lib/async-handler.js";
 import { AppError, ErrorCode, badRequest } from "../lib/errors.js";
 import { moveUserData } from "../lib/link-account.js";
@@ -28,6 +27,7 @@ const publicUser = (row: { id: string; name: string; email: string; image?: stri
 authRouter.post(
   "/guest",
   asyncHandler(async (req, res) => {
+    if (!guestEnabled) throw new AppError(ErrorCode.FORBIDDEN, "当前不开放游客体验，请用微信登录", 403);
     const r = await auth.api.signInAnonymous({ headers: req.headers, asResponse: true });
     res.status(r.status);
     const cookies = r.headers.getSetCookie();

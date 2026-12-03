@@ -5,6 +5,7 @@ import { createStarter, getStarter, type StarterItem } from "../../services/guid
 import { useSessionStore } from "../../stores/session";
 import { swatchFromName } from "../../utils/color";
 import { switchTab, toast } from "../../utils/navigation";
+import { confirmImportSample } from "../../utils/sampleWardrobe";
 import ColorDot from "../../components/ColorDot.vue";
 
 const session = useSessionStore();
@@ -35,6 +36,7 @@ function toggle(item: StarterItem) {
   else next[item.key] = item.colors[0] ?? "";
   picked.value = next;
 }
+function importSampleNow() { confirmImportSample(() => switchTab("pages/wardrobe/index")); }
 function setColor(item: StarterItem, color: string) { picked.value = { ...picked.value, [item.key]: color }; }
 async function submit() {
   if (!count.value || saving.value) return;
@@ -55,8 +57,13 @@ async function submit() {
       <text class="editorial-deck">点一下就算有，不用拍照。颜色可以改，之后随时补照片。</text>
     </view>
 
+    <view v-if="session.user" class="sample-row">
+      <text class="sample-text">想先看看效果？一键放入 19 件基础款示例，随时可以清除。</text>
+      <button class="fx-btn ghost small" @tap="importSampleNow">导入示例衣橱</button>
+    </view>
+
     <view v-if="!session.user" class="fx-empty">
-      <text>登录或开启游客体验后，才能添加到衣橱。</text>
+      <text>登录后，才能添加到衣橱。</text>
       <button class="fx-btn" @tap="switchTab('pages/account/index')">前往账号页</button>
     </view>
     <template v-else>
@@ -86,6 +93,8 @@ async function submit() {
 </template>
 
 <style scoped>
+.sample-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:8px 0 4px; padding:12px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+.sample-text { flex:1; min-width:0; color:var(--secondary); font-size:14px; line-height:22px; }
 .starter-screen { padding-top:16px; padding-bottom:calc(120px + env(safe-area-inset-bottom)); }
 .group { margin-top:28px; }
 .entry { padding:4px 0; border-bottom:1px solid var(--line); }

@@ -8,6 +8,8 @@ import { assertOwnedImage } from "../lib/assets.js";
 import { asyncHandler } from "../lib/async-handler.js";
 import { AppError, ErrorCode, notFound } from "../lib/errors.js";
 import { ok } from "../lib/response.js";
+import { assertTextSafe } from "../lib/content-check.js";
+import { assertRoom } from "../lib/quota.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { requireTrustedOrigin } from "../middleware/security.js";
 import { buildSnapshot, snapshotChanged } from "../services/outfits.js";
@@ -67,6 +69,8 @@ function withItems(rows: OutfitRow[]) {
 outfitsRouter.post("/", requireTrustedOrigin, asyncHandler(async (req, res) => {
   const data = input.parse(req.body);
   const owner = ownerId(res);
+  await assertTextSafe(owner, [data.name]);
+  assertRoom("outfits", owner);
   const owned = loadOwnedItems(owner, data.itemIds);
   assertScene(data.sceneId);
   if (data.coverUrl) assertOwnedImage(owner, data.coverUrl);
@@ -100,6 +104,7 @@ outfitsRouter.patch("/:id", requireTrustedOrigin, asyncHandler(async (req, res) 
   const patch = input.partial().strict().parse(req.body);
   if (!Object.keys(patch).length) throw new AppError(ErrorCode.BAD_REQUEST, "至少提供一个可修改字段", 400);
   const owner = ownerId(res);
+  await assertTextSafe(owner, [patch.name]);
   const current = db.select().from(outfit).where(and(eq(outfit.id, id), eq(outfit.userId, owner))).get();
   if (!current) throw notFound("搭配不存在");
   // 只校验这次真正修改的字段

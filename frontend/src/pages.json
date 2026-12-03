@@ -2,12 +2,15 @@
   "pages": [
     { "path": "pages/home/index", "style": { "navigationBarTitleText": "首页", "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/scenes/index", "style": { "navigationBarTitleText": "选择场合" } },
-    { "path": "pages/recommendations/index", "style": { "navigationBarTitleText": "穿搭建议" } },
+    { "path": "pages/recommendations/index", "style": { "navigationBarTitleText": "用我的衣橱搭" } },
     { "path": "pages/wardrobe/index", "style": { "navigationBarTitleText": "我的衣橱", "enablePullDownRefresh": true } },
     { "path": "pages/wardrobe/edit", "style": { "navigationBarTitleText": "添加衣物" } },
     { "path": "pages/wardrobe/starter", "style": { "navigationBarTitleText": "勾选常见单品" } },
     { "path": "pages/wardrobe/batch", "style": { "navigationBarTitleText": "批量添加" } },
     { "path": "pages/guide/index", "style": { "navigationBarTitleText": "今天穿什么" } },
+    { "path": "pages/studio/index", "style": { "navigationBarTitleText": "调一调" } },
+    { "path": "pages/welcome/index", "style": { "navigationBarTitleText": "先认识一下" } },
+    { "path": "pages/agreement/index", "style": { "navigationBarTitleText": "用户协议与社区规范" } },
     { "path": "pages/outfits/index", "style": { "navigationBarTitleText": "搭配", "enablePullDownRefresh": true } },
     { "path": "pages/account/index", "style": { "navigationBarTitleText": "账号" } }
   ],

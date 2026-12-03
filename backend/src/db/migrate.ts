@@ -57,5 +57,17 @@ const transaction = sqlite.transaction(() => {
     sqlite.exec(readFileSync(resolve("src/db/migrations/0007_reminder.sql"), "utf8"));
     sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0007_reminder", Date.now());
   }
+  if (!applied.get("0008_pref_gender")) {
+    const prefColumns = sqlite.prepare("PRAGMA table_info(user_pref)").all() as Array<{ name: string }>;
+    if (!prefColumns.some((column) => column.name === "gender")) sqlite.exec("ALTER TABLE user_pref ADD COLUMN gender TEXT NOT NULL DEFAULT 'any'");
+    sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0008_pref_gender", Date.now());
+  }
+  if (!applied.get("0009_safety")) {
+    const itemColumns = sqlite.prepare("PRAGMA table_info(clothing_item)").all() as Array<{ name: string }>;
+    if (!itemColumns.some((column) => column.name === "share_hidden")) sqlite.exec("ALTER TABLE clothing_item ADD COLUMN share_hidden INTEGER NOT NULL DEFAULT 0");
+    if (!itemColumns.some((column) => column.name === "wears_since_wash")) sqlite.exec("ALTER TABLE clothing_item ADD COLUMN wears_since_wash INTEGER NOT NULL DEFAULT 0");
+    sqlite.exec(readFileSync(resolve("src/db/migrations/0009_safety.sql"), "utf8"));
+    sqlite.prepare("INSERT INTO app_migration(id, applied_at) VALUES (?, ?)").run("0009_safety", Date.now());
+  }
 });
 try { transaction(); console.log("数据库迁移完成"); } finally { sqlite.close(); }

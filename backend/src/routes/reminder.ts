@@ -28,6 +28,8 @@ function state(id: string) {
   const ready = configured();
   return {
     configured: ready, templateId: ready ? env.WECHAT_REMINDER_TEMPLATE_ID : "", bound: isBound(id),
+    // 提醒里的天气是服务端统一按这个城市查的，不是用户所在的位置
+    city: env.DEFAULT_CITY,
     enabled: row?.enabled ?? false, time: row?.remindAt ?? "07:30", quota: row?.quota ?? 0, lastSent: row?.lastSent ?? null,
   };
 }

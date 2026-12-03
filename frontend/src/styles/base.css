@@ -62,6 +62,11 @@ input { font-family: inherit; color: var(--ink); }
 @keyframes drift { from { transform: scale(1) translate3d(0, 0, 0); } to { transform: scale(1.07) translate3d(-1.5%, -1%, 0); } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .rise { animation: rise var(--motion-enter-duration) var(--ease-out) backwards; }
+/* 标签页切换：按标签顺序从左或右滑入；只用 backwards，结束后不留 transform。 */
+.tab-enter-next { animation: tab-enter-next 320ms var(--ease-out) backwards; }
+.tab-enter-prev { animation: tab-enter-prev 320ms var(--ease-out) backwards; }
+@keyframes tab-enter-next { from { opacity: 0; transform: translate3d(28px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
+@keyframes tab-enter-prev { from { opacity: 0; transform: translate3d(-28px, 0, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
 @keyframes motion-enter {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }

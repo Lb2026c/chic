@@ -16,6 +16,7 @@ async function load() {
   finally { loading.value = false; }
 }
 onMounted(load);
+function retry() { loading.value = true; error.value = ""; void load(); }
 
 async function apply(ids: number[], stored: boolean) {
   if (acting.value || !ids.length) return;
@@ -32,7 +33,7 @@ async function apply(ids: number[], stored: boolean) {
 <template>
   <view>
     <view v-if="loading" class="fx-note" role="status">正在整理…</view>
-    <text v-else-if="error" class="fx-error" role="alert">{{ error }}</text>
+    <view v-else-if="error" class="fx-empty"><text class="fx-error" role="alert">{{ error }}</text><button class="fx-btn small" @tap="retry">重试</button></view>
     <template v-else-if="plan">
       <text class="headline">现在是{{ plan.currentLabel }}季</text>
       <text class="fx-note">{{ plan.upcoming === plan.current ? `整个月都是${plan.currentLabel}季` : `下个月起入${plan.upcomingLabel}季` }}。收起的衣物不会出现在推荐里，随时能在衣橱的“收纳中”找到。</text>

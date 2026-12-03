@@ -8,6 +8,8 @@ import { assertOwnedImage, releaseAssetIfUnused } from "../lib/assets.js";
 import { asyncHandler } from "../lib/async-handler.js";
 import { AppError, badRequest, ErrorCode, notFound } from "../lib/errors.js";
 import { ok } from "../lib/response.js";
+import { assertTextSafe } from "../lib/content-check.js";
+import { assertRoom } from "../lib/quota.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { requireTrustedOrigin } from "../middleware/security.js";
 import {
@@ -28,6 +30,7 @@ const itemInput = z.object({
   purchasePrice: z.number().nonnegative().max(1_000_000).optional(), purchaseDate: z.string().date().optional(),
   imageUrl: z.string().max(64).optional(), thumbUrl: z.string().max(64).optional(),
   laundry: z.boolean().optional(), stored: z.boolean().optional(),
+  shareHidden: z.boolean().optional(),
 }).strict();
 const patchInput = itemInput.partial().strict();
 const idParam = z.object({ id: z.coerce.number().int().positive() });
@@ -44,7 +47,7 @@ const listQuery = z.object({
   state: z.enum(["laundry", "stored"]).optional(),
   q: z.string().trim().max(64).optional(),
   status: z.enum(["active", "archived"]).default("active"),
-  sort: z.enum(["newest", "oldest", "name"]).default("newest"),
+  sort: z.enum(["newest", "oldest", "name", "least"]).default("newest"),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 }).strict();
@@ -59,6 +62,8 @@ const jsonHas = (column: unknown, clause: SQL) => sql`exists (select 1 from json
 wardrobeRouter.post("/items", asyncHandler(async (req, res) => {
   const data = itemInput.parse(req.body);
   const owner = userId(res);
+  await assertTextSafe(owner, [data.subCategory, data.colorName, data.brand, data.material, ...data.styleTags]);
+  assertRoom("items", owner);
   for (const url of [data.imageUrl, data.thumbUrl]) if (url) assertOwnedImage(owner, url);
   const row = db.insert(clothingItem).values({ ...data, userId: owner }).returning().get();
   res.status(201);
@@ -101,6 +106,8 @@ wardrobeRouter.get("/items", asyncHandler(async (req, res) => {
   const where = and(...conditions)!;
   const order = query.sort === "oldest" ? [asc(clothingItem.createdAt), asc(clothingItem.id)]
     : query.sort === "name" ? [asc(sql`lower(coalesce(${clothingItem.subCategory}, ''))`), asc(clothingItem.id)]
+      // 穿得最少的在前（从没穿过的最前），同样多的先买的在前
+      : query.sort === "least" ? [asc(clothingItem.wearCount), asc(clothingItem.createdAt), asc(clothingItem.id)]
       // 已归档列表里「最新」按归档时间，刚归档的排最前
       : [desc(archived ? clothingItem.updatedAt : clothingItem.createdAt), desc(clothingItem.id)];
   const rows = db.select({ ...getTableColumns(clothingItem), outfitCount }).from(clothingItem).where(where).orderBy(...order).limit(query.pageSize).offset((query.page - 1) * query.pageSize).all();
@@ -190,8 +197,11 @@ wardrobeRouter.patch("/items/:id", asyncHandler(async (req, res) => {
   const patch = patchInput.parse(req.body);
   if (Object.keys(patch).length === 0) throw badRequest("至少提供一个可修改字段");
   const owner = userId(res);
+  await assertTextSafe(owner, [patch.subCategory, patch.colorName, patch.brand, patch.material, ...(patch.styleTags ?? [])]);
   for (const url of [patch.imageUrl, patch.thumbUrl]) if (url) assertOwnedImage(owner, url);
-  const row = db.update(clothingItem).set({ ...patch, updatedAt: new Date() }).where(and(eq(clothingItem.id, id), eq(clothingItem.userId, owner), eq(clothingItem.status, 1))).returning().get();
+  // 从“待洗”改回“洗好了”：穿着次数重新数（和批量改状态一致）；本来就不在待洗里的，次数不动
+  const resetWash = patch.laundry === false ? { wearsSinceWash: sql`case when ${clothingItem.laundry} = 1 then 0 else ${clothingItem.wearsSinceWash} end` } : {};
+  const row = db.update(clothingItem).set({ ...patch, ...resetWash, updatedAt: new Date() }).where(and(eq(clothingItem.id, id), eq(clothingItem.userId, owner), eq(clothingItem.status, 1))).returning().get();
   if (!row) throw notFound("衣物不存在");
   ok(res, row);
 }));
@@ -202,13 +212,19 @@ const stateInput = z.object({
   laundry: z.boolean().optional(), stored: z.boolean().optional(),
   // 一次改季节：整体替换，传 [] 表示清空
   seasons: z.array(z.enum(seasons)).max(4).optional(),
-}).strict().refine((value) => value.laundry !== undefined || value.stored !== undefined || value.seasons !== undefined, "至少提供 laundry、stored 或 seasons");
+  shareHidden: z.boolean().optional(),
+}).strict().refine((value) => value.laundry !== undefined || value.stored !== undefined || value.seasons !== undefined || value.shareHidden !== undefined, "至少提供 laundry、stored、seasons 或 shareHidden");
 wardrobeRouter.post("/items/state", asyncHandler(async (req, res) => {
   const data = stateInput.parse(req.body);
   const owner = userId(res);
-  const patch: { laundry?: boolean; stored?: boolean; seasons?: string[]; updatedAt: Date } = { updatedAt: new Date() };
+  const patch: { laundry?: boolean; stored?: boolean; seasons?: string[]; shareHidden?: boolean; wearsSinceWash?: SQL; updatedAt: Date } = { updatedAt: new Date() };
   if (data.seasons !== undefined) patch.seasons = [...new Set(data.seasons)];
-  if (data.laundry !== undefined) patch.laundry = data.laundry;
+  if (data.shareHidden !== undefined) patch.shareHidden = data.shareHidden;
+  if (data.laundry !== undefined) {
+    patch.laundry = data.laundry;
+    // 从“待洗”变回“洗好了”：穿着次数重新数。本来就不在待洗里的，次数不动
+    if (data.laundry === false) patch.wearsSinceWash = sql`case when ${clothingItem.laundry} = 1 then 0 else ${clothingItem.wearsSinceWash} end`;
+  }
   if (data.stored !== undefined) patch.stored = data.stored;
   const rows = db.update(clothingItem).set(patch).where(and(inArray(clothingItem.id, [...new Set(data.ids)]), eq(clothingItem.userId, owner), eq(clothingItem.status, 1))).returning({ id: clothingItem.id }).all();
   ok(res, { updated: rows.map((row) => row.id) });
@@ -241,7 +257,7 @@ async function deleteArchivedOne(owner: string, id: number): Promise<"ok" | Skip
   if (isReferencedByOutfit(owner, id)) return "referenced";
   db.delete(clothingItem).where(and(eq(clothingItem.id, id), eq(clothingItem.userId, owner), eq(clothingItem.status, 0))).run();
   // 照片没有其他衣物或搭配在用时一并回收，避免磁盘上留下孤儿图片
-  for (const url of new Set([row.imageUrl, row.thumbUrl, row.cutoutUrl, row.maskUrl])) await releaseAssetIfUnused(owner, url);
+  for (const url of new Set([row.imageUrl, row.thumbUrl, row.cutoutUrl, row.maskUrl])) releaseAssetIfUnused(owner, url);
   return "ok";
 }
 function raise(reason: Skip): never {

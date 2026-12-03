@@ -2,14 +2,19 @@
 import { computed, onMounted, ref } from "vue";
 import { getHealth, getVersatility, type HealthReport, type Versatility } from "../../services/insights";
 import { getShopping, type ShoppingPick } from "../../services/guide";
+import { getLaundry, type LaundryDue } from "../../services/laundry";
+import { setItemState } from "../../services/wardrobe";
 import { swatchFromName } from "../../utils/color";
-import { go } from "../../utils/navigation";
+import { go, toast } from "../../utils/navigation";
+import { confirmImportSample } from "../../utils/sampleWardrobe";
 import ColorDot from "../ColorDot.vue";
 import ItemThumb from "../ItemThumb.vue";
 
 const report = ref<HealthReport | null>(null);
 const vers = ref<Versatility | null>(null);
 const picks = ref<ShoppingPick[]>([]);
+const due = ref<LaundryDue[]>([]);
+const washing = ref(false);
 const loading = ref(true);
 const error = ref("");
 const seasonLabels: Array<[keyof HealthReport["seasons"], string]> = [["spring", "春"], ["summer", "夏"], ["autumn", "秋"], ["winter", "冬"]];
@@ -22,21 +27,47 @@ const categoryLine = computed(() => (report.value?.byCategory ?? []).map((row) =
 const seasonLine = computed(() => seasonLabels.map(([key, label]) => `${label} ${report.value?.seasons[key] ?? 0}`).join('  ·  '));
 const maxColor = computed(() => Math.max(1, ...(report.value?.colors ?? []).map((row) => row.count)));
 
-onMounted(async () => {
+async function load() {
+  loading.value = true; error.value = "";
   try {
-    const [health, versatility, shopping] = await Promise.all([getHealth(), getVersatility().catch(() => null), getShopping().catch(() => null)]);
-    report.value = health; vers.value = versatility; picks.value = shopping?.picks ?? [];
+    const [health, versatility, shopping, laundry] = await Promise.all([getHealth(), getVersatility().catch(() => null), getShopping().catch(() => null), getLaundry().catch(() => null)]);
+    report.value = health; vers.value = versatility; picks.value = shopping?.picks ?? []; due.value = laundry?.items ?? [];
   } catch (e) { error.value = e instanceof Error ? e.message : "读取失败，请重试"; }
   finally { loading.value = false; }
-});
+}
+onMounted(load);
+const importSample = () => confirmImportSample(() => { void load(); });
 const edit = (id: number) => go(`pages/wardrobe/edit?id=${id}`);
+// 标为待洗：推荐里先不用它；洗好后在衣物页点“洗好了”，穿着次数重新数
+async function markWash(ids: number[]) {
+  if (washing.value || !ids.length) return;
+  washing.value = true;
+  try {
+    await setItemState(ids, { laundry: true });
+    due.value = due.value.filter((entry) => !ids.includes(entry.id));
+    toast(`已标为待洗 ${ids.length} 件`);
+  } catch (e) { toast(e instanceof Error ? e.message : "操作失败，请重试"); }
+  finally { washing.value = false; }
+}
 </script>
 
 <template>
   <view>
     <view v-if="loading" class="fx-note" role="status">正在检查衣橱…</view>
-    <text v-else-if="error" class="fx-error" role="alert">{{ error }}</text>
+    <view v-else-if="error" class="fx-empty"><text class="fx-error" role="alert">{{ error }}</text><button class="fx-btn small" @tap="load">重试</button></view>
     <template v-else-if="report">
+      <view v-if="due.length" class="laundry">
+        <text class="fx-title">该洗了</text>
+        <text class="fx-note">按洗完之后穿的次数估的，衣物自己的洗标优先。</text>
+        <view class="fx-list">
+          <view v-for="entry in due" :key="entry.id" class="fx-row">
+            <ItemThumb :item="entry" :width="40" />
+            <view class="pick-copy"><text class="pick-name">{{ [entry.colorName, entry.name].filter(Boolean).join(' ') }}</text><text class="fx-note">洗完后穿了 {{ entry.wears }} 次</text></view>
+            <button class="fx-text-btn" :disabled="washing" @tap="markWash([entry.id])">标为待洗</button>
+          </view>
+        </view>
+        <button v-if="due.length > 1" class="fx-btn ghost small all-wash" :disabled="washing" @tap="markWash(due.map((entry) => entry.id))">全部标为待洗</button>
+      </view>
       <view v-if="picks.length" class="shopping">
         <text class="fx-title">再添这几件，最划算</text>
         <text class="fx-note">都是基础款，按你现在的衣服算：补哪几件，能多搭出最多套。</text>
@@ -47,14 +78,16 @@ const edit = (id: number) => go(`pages/wardrobe/edit?id=${id}`);
           </view>
         </view>
       </view>
-      <view v-if="report.total < 3" class="fx-empty">
-        <text>衣橱里至少有 3 件衣物，才能做体检。先添加几件常穿的吧。</text>
-        <button class="fx-btn" @tap="go('pages/wardrobe/edit')">添加衣物</button>
+      <view v-if="report.total < 1" class="fx-empty">
+        <text>衣橱还是空的。先放一套示例，马上能看到体检长什么样；有了自己的衣服再换掉就行。</text>
+        <button class="fx-btn" @tap="importSample">放入示例衣橱</button>
+        <button class="fx-btn ghost" @tap="go('pages/wardrobe/starter')">勾选常见单品</button>
+        <button class="fx-text-btn" @tap="go('pages/wardrobe/edit')">拍照添加</button>
       </view>
       <template v-else>
         <view class="score-row">
           <text class="score">{{ report.score }}</text>
-          <view class="score-copy"><text class="fx-title">衣橱评分</text><text class="fx-note">共 {{ report.total }} 件 · {{ scoreText }}</text></view>
+          <view class="score-copy"><text class="fx-title">衣橱评分</text><text class="fx-note">共 {{ report.total }} 件 · {{ scoreText }}{{ report.total < 5 ? '（衣服还少，评分仅供参考）' : '' }}</text></view>
         </view>
 
         <view v-if="report.gaps.length" class="fx-section">
@@ -113,6 +146,8 @@ const edit = (id: number) => go(`pages/wardrobe/edit?id=${id}`);
 
 <style scoped>
 .shopping { margin-bottom:8px; }
+.laundry { margin-bottom:24px; }
+.all-wash { margin-top:12px; }
 .pick-swatch { flex:none; width:28px; height:28px; border-radius:50%; box-shadow:inset 0 0 0 1px rgba(21,23,26,.12); }
 .pick-copy { min-width:0; flex:1; }
 .pick-name { display:block; font-size:15px; line-height:22px; font-weight:500; }

@@ -3,8 +3,8 @@ import { db } from "../db/index.js";
 import { account, clothingItem, reminder, scene } from "../db/schema.js";
 import { readPrefs } from "../routes/guide.js";
 import { buildGuide, type GuideFormula, type GuideItem } from "../services/guide.js";
-import { dateInShanghai } from "../services/insights.js";
-import { composeReminder, isDue, type ReminderFields } from "../services/reminder.js";
+import { addDays, dateInShanghai } from "../services/insights.js";
+import { composeReminder, isDue, reminderTips, type ReminderFields } from "../services/reminder.js";
 import type { WeatherForecast } from "../services/weather.js";
 import { NO_QUOTA_CODES, WechatError, type SubscribeMessage } from "../services/wechat.js";
 import { userComfort } from "./comfort.js";
@@ -13,7 +13,8 @@ export interface ReminderDeps {
   now?: number;
   templateId: string;
   fields: ReminderFields;
-  forecast: () => Promise<WeatherForecast>;
+  // day 不传就是今天；明天的预报只用来提醒“明天降温”，拿不到就算了
+  forecast: (day?: "today" | "tomorrow") => Promise<WeatherForecast>;
   send: (message: SubscribeMessage) => Promise<void>;
 }
 export interface ReminderResult { sent: number; failed: number; skipped: number }
@@ -32,7 +33,7 @@ function suggestFor(owner: string, temperature: number): GuideFormula | null {
     }));
   const guide = buildGuide({
     scene: target, temperature: temperature + userComfort(owner).offset, wardrobe, pieces: [], anchorIds: [],
-    prefs: { styles: prefs.styles, avoidColors: prefs.avoidColors },
+    prefs: { styles: prefs.styles, avoidColors: prefs.avoidColors, gender: prefs.gender },
   });
   return guide.formulas[0] ?? null;
 }
@@ -49,12 +50,18 @@ export async function runReminders(deps: ReminderDeps): Promise<ReminderResult> 
   if (!due.length) return result;
 
   let weather: WeatherForecast | null = null;
-  try { weather = await deps.forecast(); } catch { weather = null; }
+  try { weather = await deps.forecast("today"); } catch { weather = null; }
   if (!weather || weather.source === "unavailable" || weather.date !== today || weather.tempMin == null || weather.tempMax == null) {
     result.skipped = due.length;
     return result;
   }
   const average = Math.round((weather.tempMin + weather.tempMax) / 2);
+  let tomorrow: WeatherForecast | null = null;
+  try {
+    const next = await deps.forecast("tomorrow");
+    if (next.source !== "unavailable" && next.date === addDays(today, 1) && next.tempMin != null && next.tempMax != null) tomorrow = next;
+  } catch { tomorrow = null; }
+  const tips = reminderTips(weather, tomorrow);
 
   for (const row of due) {
     const identity = db.select({ openid: account.accountId }).from(account).where(and(eq(account.userId, row.userId), eq(account.providerId, "wechat"))).get();
@@ -62,7 +69,7 @@ export async function runReminders(deps: ReminderDeps): Promise<ReminderResult> 
     try {
       await deps.send({
         openid: identity.openid, templateId: deps.templateId, page: "pages/guide/index",
-        data: composeReminder({ weather, formula: suggestFor(row.userId, average), fields: deps.fields, today }),
+        data: composeReminder({ weather, formula: suggestFor(row.userId, average), fields: deps.fields, today, tips }),
       });
       db.update(reminder).set({ quota: sql`max(${reminder.quota} - 1, 0)`, lastSent: today, updatedAt: new Date(now) }).where(eq(reminder.userId, row.userId)).run();
       result.sent++;

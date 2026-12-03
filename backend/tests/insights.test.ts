@@ -204,6 +204,7 @@ test("穿着记录：记录会累加穿着次数，冷热反馈攒够 3 条后�
   const shirt = await makeItem(cookie, { category: "top", subCategory: "衬衫", colorName: "白色" });
   const pants = await makeItem(cookie, { category: "bottom", subCategory: "西裤", colorName: "黑色" });
   assert.equal((await call("/api/v1/wear", { method: "POST", cookie, json: { itemIds: [shirt.id, 99999] } })).status, 404);
+  assert.equal((await call("/api/v1/wear", { method: "POST", cookie, json: { itemIds: [shirt.id], date: "2026-02-31" } })).status, 400, "不存在的日期不能记录");
   assert.equal((await call("/api/v1/wear", { method: "POST", cookie, json: { itemIds: [shirt.id], date: "2999-01-01" } })).status, 400, "不能记录未来");
   const logs: number[] = [];
   const today = dateInShanghai();
@@ -369,7 +370,7 @@ test("定期清理：过期没人用的邀请码和一个月前的日程被清�
   assert.deepEqual(db.select().from(schema.plan).all().filter((row) => row.userId === me).map((row) => row.title), ["以后"]);
 });
 
-test("共享衣橱的图片：查看者只能读，陌生人读不了，移除共享后立刻失效", async () => {
+test("共享衣橱的图片：查看者只能看缩略图，只能看对方在用且没设为“不共享”的衣物，陌生人读不了，移除共享后立刻失效", async () => {
   const owner = await guest();
   const viewer = await guest();
   const stranger = await guest();
@@ -378,22 +379,31 @@ test("共享衣橱的图片：查看者只能读，陌生人读不了，移除�
   const uploaded = await upload.json() as { data: { url: string } };
   assert.equal(upload.status, 201);
   const url = uploaded.data.url;
-  const status = async (cookie: string, method = "GET") => {
-    const response = await fetch(`${baseUrl}${url}`, { method, headers: { Origin: origin, Cookie: cookie } });
+  const status = async (cookie: string, query = "", method = "GET") => {
+    const response = await fetch(`${baseUrl}${url}${query}`, { method, headers: { Origin: origin, Cookie: cookie } });
     await response.arrayBuffer();
     return response.status;
   };
   assert.equal(await status(owner), 200);
-  assert.equal(await status(viewer), 404, "还没加入共享");
+  assert.equal(await status(viewer, "?size=thumb"), 404, "还没加入共享");
   const code = (await call("/api/v1/share/invite", { method: "POST", cookie: owner })).body.data.code as string;
   const joined = await call("/api/v1/share/join", { method: "POST", cookie: viewer, json: { code } });
   assert.equal(joined.status, 201, joined.text);
-  assert.equal(await status(viewer), 200, "加入后可以看");
-  assert.equal(await status(stranger), 404, "陌生人不行");
-  assert.equal(await status(viewer, "DELETE"), 404, "查看者不能删对方的图片");
+  assert.equal(await status(viewer, "?size=thumb"), 404, "这张照片没有挂在任何衣物上，查看者看不到");
+  const item = await call("/api/v1/wardrobe/items", { method: "POST", cookie: owner, json: { category: "top", subCategory: "衬衫", imageUrl: url } });
+  assert.equal(item.status, 201, item.text);
+  assert.equal(await status(viewer, "?size=thumb"), 200, "挂在对方在用的衣物上，查看者可以看缩略图");
+  assert.equal(await status(viewer), 404, "查看者拿不到原图");
+  assert.equal(await status(viewer, "?size=original"), 404, "明说要原图也不行");
+  assert.equal(await status(owner), 200, "本人当然能看原图");
+  assert.equal(await status(stranger, "?size=thumb"), 404, "陌生人不行");
+  assert.equal(await status(viewer, "?size=thumb", "DELETE"), 404, "查看者不能删对方的图片");
   assert.equal(await status(owner), 200, "图片没被误删");
+  const hide = await call(`/api/v1/wardrobe/items/${item.body.data.id}`, { method: "PATCH", cookie: owner, json: { shareHidden: true } });
+  assert.equal(hide.status, 200, hide.text);
+  assert.equal(await status(viewer, "?size=thumb"), 404, "设为不共享后，这张照片查看者也读不到");
   assert.equal((await call(`/api/v1/share/${joined.body.data.id}`, { method: "DELETE", cookie: owner })).status, 200);
-  assert.equal(await status(viewer), 404, "移除共享后立刻看不到");
+  assert.equal(await status(viewer, "?size=thumb"), 404, "移除共享后立刻看不到");
 });
 
 test("接口响应不允许缓存，图片除外；追踪 ID 只接受常见格式", async () => {

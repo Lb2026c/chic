@@ -1,6 +1,7 @@
 // 穿搭指南：不依赖衣橱也能给出「大体穿什么」——几层、哪几种颜色、什么款式、要避开什么。
 // 有衣物（衣橱里的或临时说明的）就优先用上，缺的写成具体建议，并标明哪些是你有的、哪些只是建议。
 // 全部是规则和穿搭常识，不是 AI，也不保证好看。纯函数，不依赖 env / db。
+import { EXTRA_SCENES } from "./guide-extra.js";
 import { compatible, colorFamily, familyOfName, type Family } from "./style.js";
 import { temperatureBand, type TempBand } from "./weather.js";
 import { normalizeColor } from "./wardrobe.js";
@@ -11,14 +12,18 @@ const categoryLabel: Readonly<Record<GuideCategory, string>> = { top: "上装", 
 const isGuideCategory = (value: string): value is GuideCategory => (guideCategories as readonly string[]).includes(value);
 
 interface SlotSpec { c: GuideCategory; label: string; colors: string[]; types: string[]; match?: RegExp; required: boolean }
-interface FormulaSpec { id: string; title: string; styles: string[]; slots: SlotSpec[]; note?: string; minTemp?: number; maxTemp?: number }
+export type GuideGender = "female" | "male" | "any";
+interface FormulaSpec { id: string; title: string; styles: string[]; slots: SlotSpec[]; note?: string; minTemp?: number; maxTemp?: number; gender?: "female" | "male" }
 interface SceneSpec { silhouette: string; avoid: string[]; palettes: string[][]; formulas: FormulaSpec[] }
 
 const s = (c: GuideCategory, label: string, colors: string[], types: string[] = [], match?: RegExp, required = false): SlotSpec => ({ c, label, colors, types, match, required });
-const f = (id: string, title: string, styles: string[], slots: SlotSpec[], extra: { note?: string; minTemp?: number; maxTemp?: number } = {}): FormulaSpec => ({ id, title, styles, slots, ...extra });
+const f = (id: string, title: string, styles: string[], slots: SlotSpec[], extra: { note?: string; minTemp?: number; maxTemp?: number; gender?: "female" | "male" } = {}): FormulaSpec => ({ id, title, styles, slots, ...extra });
+// 带裙装的公式只给选了「女装」或「都可以」的人看；没有标注的公式男女都能用
+const FEMALE_FORMULAS: ReadonlySet<string> = new Set(["fin-dress", "dc-dress", "wd-dress", "wd-skirt", "gd-skirt", "fd-dress", "fg-dress", "tr-dress"]);
+const genderOf = (formula: FormulaSpec) => formula.gender ?? (FEMALE_FORMULAS.has(formula.id) ? "female" : undefined);
 
 // ---------- 公式库：每个场合 3 条，带温度范围（季节变体） ----------
-const SCENES: Readonly<Record<string, SceneSpec>> = {
+const BASE_SCENES: Readonly<Record<string, SceneSpec>> = {
   interview_finance: {
     silhouette: "整体利落：上身合身、裤子直筒、外套肩线不塌。",
     avoid: ["荧光色和夸张印花", "过短、过紧的版型"],
@@ -89,6 +94,16 @@ const SCENES: Readonly<Record<string, SceneSpec>> = {
         s("bottom", "牛仔裤", ["蓝", "深蓝", "黑"], ["直筒牛仔裤"]),
         s("shoes", "帆布鞋", ["白", "黑"], ["帆布鞋", "小白鞋"]),
       ], { minTemp: 18 }),
+      f("dc-skirt", "针织衫 + 半裙 + 平底鞋", ["优雅", "通勤"], [
+        s("top", "针织衫", ["米", "灰", "藏青"], ["针织衫"]),
+        s("bottom", "半裙", ["黑", "藏青", "卡其"], ["半裙", "中长半裙"], /半裙|裙/),
+        s("shoes", "平底鞋", ["黑", "米", "棕"], ["平底鞋", "乐福鞋"]),
+      ], { gender: "female", maxTemp: 24 }),
+      f("dc-polo", "POLO 衫 + 休闲裤 + 乐福鞋", ["通勤", "休闲"], [
+        s("top", "POLO 衫", ["白", "藏青", "灰"], ["POLO 衫"]),
+        s("bottom", "休闲裤", ["卡其", "深灰", "黑"], ["休闲裤", "西裤"]),
+        s("shoes", "乐福鞋", ["黑", "棕"], ["乐福鞋", "皮鞋"]),
+      ], { gender: "male", minTemp: 18 }),
     ],
   },
   wedding_guest: {
@@ -233,7 +248,7 @@ const SCENES: Readonly<Record<string, SceneSpec>> = {
       f("sf-dress", "暖色连衣裙 + 大衣", ["优雅"], [
         s("dress", "暖色连衣裙", ["酒红", "墨绿", "驼"], ["针织连衣裙", "丝绒连衣裙"]),
         s("shoes", "靴子或浅口鞋", ["黑", "棕"], ["靴子", "浅口鞋"]),
-      ]),
+      ], { gender: "female" }),
       f("sf-denim", "毛衣 + 牛仔裤 + 小白鞋", ["休闲", "简约"], [
         s("top", "亮色毛衣", ["红", "酒红", "米"], ["毛衣", "针织衫"]),
         s("bottom", "牛仔裤（无破洞）", ["蓝", "深蓝"], ["直筒牛仔裤"]),
@@ -241,7 +256,154 @@ const SCENES: Readonly<Record<string, SceneSpec>> = {
       ]),
     ],
   },
+  business_meeting: {
+    silhouette: "利落、合身，颜色收敛：深色外套配浅色衬衫，一身不超过三种颜色。",
+    avoid: ["牛仔裤和运动鞋", "大面积图案和亮色"],
+    palettes: [["白", "藏青", "深灰"], ["浅蓝", "深灰", "黑"], ["米白", "深棕", "藏青"]],
+    formulas: [
+      f("bm-suit", "衬衫 + 西裤 + 西装 + 皮鞋", ["通勤", "简约"], [
+        s("top", "衬衫", ["白", "浅蓝", "浅灰"], ["衬衫"], /衬衫/),
+        s("bottom", "西裤", ["黑", "深灰", "藏青"], ["西裤"], /西裤/),
+        s("outerwear", "西装外套", ["黑", "深灰", "藏青"], ["西装"], /西装|西服/, true),
+        s("shoes", "皮鞋", ["黑", "深棕"], ["牛津鞋", "德比鞋", "乐福鞋"], /皮鞋|牛津|德比|乐福/),
+      ]),
+      f("bm-skirt", "衬衫 + 及膝裙 + 西装 + 浅口鞋", ["优雅", "通勤"], [
+        s("top", "衬衫", ["白", "浅蓝", "浅灰"], ["衬衫"], /衬衫/),
+        s("bottom", "及膝裙", ["黑", "深灰", "藏青"], ["及膝裙"], /及膝裙|膝长裙|半裙/),
+        s("outerwear", "西装外套", ["黑", "深灰", "藏青"], ["西装"], /西装|西服/, true),
+        s("shoes", "浅口鞋", ["黑", "深棕", "裸"], ["浅口鞋", "低跟皮鞋"], /浅口|低跟|皮鞋|乐福/),
+      ], { gender: "female" }),
+      f("bm-knit", "针织衫 + 西裤 + 西装 + 皮鞋", ["简约", "通勤"], [
+        s("top", "薄针织衫", ["浅灰", "藏青", "米"], ["薄针织衫"]),
+        s("bottom", "西裤", ["黑", "深灰", "藏青"], ["西裤"], /西裤/),
+        s("outerwear", "西装外套", ["黑", "深灰", "藏青"], ["西装"], /西装|西服/, true),
+        s("shoes", "皮鞋", ["黑", "深棕"], ["牛津鞋", "乐福鞋"], /皮鞋|牛津|德比|乐福/),
+      ], { maxTemp: 20 }),
+      f("bm-polo", "POLO 衫 + 休闲西裤 + 乐福鞋", ["通勤", "休闲"], [
+        s("top", "POLO 衫", ["白", "藏青", "浅灰"], ["POLO 衫"]),
+        s("bottom", "休闲西裤", ["深灰", "藏青", "卡其"], ["休闲西裤", "西裤"]),
+        s("shoes", "乐福鞋", ["黑", "深棕"], ["乐福鞋", "皮鞋"]),
+      ], { minTemp: 22, note: "偏商务休闲，对方要求正装时还是穿西装。" }),
+    ],
+  },
+  weekend_casual: {
+    silhouette: "放松但不邋遢：版型合身的基础款，颜色干净。",
+    avoid: ["起球、变形的旧衣服", "全身都是印花"],
+    palettes: [["白", "灰", "蓝"], ["米", "卡其", "棕"], ["黑", "灰", "白"]],
+    formulas: [
+      f("wc-tee", "T 恤 + 牛仔裤 + 运动鞋", ["休闲"], [
+        s("top", "T 恤", ["白", "灰", "黑"], ["T 恤"]),
+        s("bottom", "牛仔裤", ["蓝", "深蓝", "黑"], ["直筒牛仔裤"]),
+        s("shoes", "运动鞋", ["白", "黑"], ["运动鞋", "小白鞋"]),
+      ], { minTemp: 18 }),
+      f("wc-hoodie", "卫衣 + 休闲裤 + 运动鞋", ["休闲", "运动"], [
+        s("top", "卫衣", ["灰", "藏青", "白"], ["卫衣"]),
+        s("bottom", "休闲裤", ["黑", "灰", "卡其"], ["休闲裤", "运动裤"]),
+        s("shoes", "运动鞋", ["白", "黑"], ["运动鞋"]),
+      ], { maxTemp: 20 }),
+      f("wc-shirt", "衬衫外穿 + 卡其裤 + 帆布鞋", ["休闲", "简约"], [
+        s("top", "衬衫", ["白", "浅蓝", "米"], ["衬衫"]),
+        s("bottom", "卡其裤", ["卡其", "米", "灰"], ["卡其裤", "休闲裤"]),
+        s("shoes", "帆布鞋", ["白", "黑"], ["帆布鞋", "小白鞋"]),
+      ]),
+      f("wc-skirt", "T 恤 + 半裙 + 运动鞋", ["休闲", "优雅"], [
+        s("top", "T 恤", ["白", "灰", "米"], ["T 恤"]),
+        s("bottom", "半裙", ["黑", "卡其", "藏青"], ["半裙"], /半裙|裙/),
+        s("shoes", "运动鞋", ["白"], ["运动鞋", "小白鞋"]),
+      ], { minTemp: 20, gender: "female" }),
+    ],
+  },
+  sports_fitness: {
+    silhouette: "弹性好、吸汗、不拖沓：上下都别太宽，鞋要有支撑。",
+    avoid: ["牛仔布（不弹、吸汗差）", "厚棉卫衣（出汗后又湿又沉）"],
+    palettes: [["黑", "灰", "白"], ["藏青", "灰", "橙"], ["深灰", "浅蓝", "白"]],
+    formulas: [
+      f("sp-basic", "速干 T 恤 + 运动长裤 + 跑鞋", ["运动"], [
+        s("top", "速干 T 恤", ["黑", "灰", "白"], ["速干 T 恤", "T 恤"]),
+        s("bottom", "运动长裤", ["黑", "深灰", "藏青"], ["运动裤", "紧身裤"]),
+        s("shoes", "跑鞋", ["黑", "白", "灰"], ["跑鞋", "运动鞋"]),
+      ], { maxTemp: 24 }),
+      f("sp-short", "速干 T 恤 + 运动短裤 + 跑鞋", ["运动"], [
+        s("top", "速干 T 恤", ["黑", "灰", "白"], ["速干 T 恤", "T 恤"]),
+        s("bottom", "运动短裤", ["黑", "深灰", "藏青"], ["运动短裤", "短裤"], /短裤/),
+        s("shoes", "跑鞋", ["黑", "白", "灰"], ["跑鞋", "运动鞋"]),
+      ], { minTemp: 22 }),
+      f("sp-yoga", "运动上衣 + 瑜伽裤 + 训练鞋", ["运动"], [
+        s("top", "运动上衣", ["黑", "灰", "白"], ["运动背心", "运动上衣"]),
+        s("bottom", "瑜伽裤", ["黑", "深灰", "藏青"], ["瑜伽裤", "紧身裤"]),
+        s("shoes", "训练鞋", ["白", "黑"], ["训练鞋", "运动鞋"]),
+      ], { gender: "female" }),
+    ],
+  },
+  family_dinner: {
+    silhouette: "得体亲切：有一点质感就好，不用太正式；要坐很久，别选太紧的。",
+    avoid: ["过度暴露", "太新太紧、坐久了不舒服的衣服"],
+    palettes: [["米", "驼", "藏青"], ["浅蓝", "白", "灰"], ["酒红", "米", "深灰"]],
+    formulas: [
+      f("fm-knit", "针织衫 + 直筒裤 + 乐福鞋", ["简约", "优雅"], [
+        s("top", "针织衫", ["米", "浅蓝", "灰"], ["针织衫"]),
+        s("bottom", "直筒裤", ["卡其", "深灰", "藏青"], ["直筒裤", "休闲裤"]),
+        s("shoes", "乐福鞋", ["棕", "黑"], ["乐福鞋", "平底鞋"]),
+      ], { maxTemp: 24 }),
+      f("fm-shirt", "衬衫 + 休闲裤 + 皮鞋", ["简约", "通勤"], [
+        s("top", "衬衫", ["白", "浅蓝"], ["衬衫"]),
+        s("bottom", "休闲裤", ["卡其", "深灰", "黑"], ["休闲裤", "西裤"]),
+        s("shoes", "皮鞋或乐福鞋", ["棕", "黑"], ["乐福鞋", "皮鞋"]),
+      ]),
+      f("fm-dress", "连衣裙 + 平底鞋", ["优雅"], [
+        s("dress", "连衣裙", ["米", "藏青", "酒红", "浅蓝"], ["及膝连衣裙", "衬衫裙"]),
+        s("shoes", "平底鞋", ["米", "棕", "黑"], ["平底鞋", "乐福鞋"]),
+      ], { gender: "female" }),
+    ],
+  },
+  hiking_outdoor: {
+    silhouette: "分层、防风、好活动：里层吸汗，中层保暖，外层防风防雨。",
+    avoid: ["牛仔裤（湿了很重、不干）", "没穿过的新鞋（容易磨脚）", "纯棉内搭（出汗后发冷）"],
+    palettes: [["橄榄绿", "黑", "灰"], ["藏青", "橙", "灰"], ["卡其", "棕", "米"]],
+    formulas: [
+      f("hk-layer", "速干长袖 + 速干裤 + 冲锋衣 + 登山鞋", ["运动"], [
+        s("top", "速干长袖", ["灰", "黑", "藏青"], ["速干长袖", "速干 T 恤"]),
+        s("bottom", "速干裤", ["黑", "深灰", "卡其"], ["速干裤", "运动裤"]),
+        s("outerwear", "冲锋衣", ["黑", "藏青", "橄榄绿"], ["冲锋衣", "防风外套"], undefined, true),
+        s("shoes", "登山鞋或防滑运动鞋", ["黑", "灰", "棕"], ["登山鞋", "防滑运动鞋"]),
+      ], { minTemp: 8, maxTemp: 22 }),
+      f("hk-light", "速干 T 恤 + 速干裤 + 防滑运动鞋", ["运动"], [
+        s("top", "速干 T 恤", ["灰", "白", "蓝"], ["速干 T 恤", "T 恤"]),
+        s("bottom", "速干裤", ["黑", "卡其", "深灰"], ["速干裤", "运动裤"]),
+        s("shoes", "防滑运动鞋", ["黑", "灰"], ["防滑运动鞋", "运动鞋"]),
+      ], { minTemp: 20, note: "山上风大，带一件薄的防风外套。" }),
+      f("hk-cold", "抓绒 + 保暖长裤 + 冲锋衣 + 登山鞋", ["运动"], [
+        s("top", "抓绒或厚针织", ["灰", "藏青", "橄榄绿"], ["抓绒", "厚针织衫"]),
+        s("bottom", "保暖长裤", ["黑", "深灰"], ["保暖裤", "运动裤"]),
+        s("outerwear", "冲锋衣", ["黑", "藏青"], ["冲锋衣", "羽绒服"], undefined, true),
+        s("shoes", "登山鞋", ["黑", "棕"], ["登山鞋"]),
+      ], { maxTemp: 8 }),
+    ],
+  },
+  party_evening: {
+    silhouette: "有一处亮点：质感面料、剪裁或配饰，其余保持简洁。",
+    avoid: ["拖鞋和运动鞋", "全身都是亮片"],
+    palettes: [["黑", "酒红", "金"], ["藏青", "银", "白"], ["墨绿", "黑", "米"]],
+    formulas: [
+      f("pe-dress", "连衣裙 + 浅口鞋", ["优雅"], [
+        s("dress", "连衣裙", ["黑", "酒红", "藏青", "墨绿"], ["缎面连衣裙", "丝绒连衣裙", "小黑裙"]),
+        s("shoes", "浅口鞋或高跟鞋", ["黑", "银", "裸"], ["浅口鞋", "高跟鞋"]),
+      ], { gender: "female" }),
+      f("pe-suit", "衬衫 + 西裤 + 西装 + 皮鞋", ["优雅", "通勤"], [
+        s("top", "衬衫", ["白", "浅蓝", "黑"], ["衬衫"], /衬衫/),
+        s("bottom", "西裤", ["黑", "深灰", "藏青"], ["西裤"], /西裤/),
+        s("outerwear", "西装外套", ["黑", "深灰", "藏青"], ["西装"], /西装|西服/, true),
+        s("shoes", "皮鞋", ["黑", "深棕"], ["皮鞋", "乐福鞋"], /皮鞋|乐福/),
+      ]),
+      f("pe-skirt", "质感上衣 + 半裙 + 短靴", ["优雅", "复古"], [
+        s("top", "质感上衣", ["黑", "酒红", "米"], ["缎面衬衫", "针织上衣"]),
+        s("bottom", "半裙", ["黑", "墨绿", "酒红"], ["中长半裙", "半裙"], /半裙|裙/),
+        s("shoes", "短靴或浅口鞋", ["黑", "棕"], ["短靴", "浅口鞋"]),
+      ], { gender: "female" }),
+    ],
+  },
 };
+const SCENES: Readonly<Record<string, SceneSpec>> = { ...BASE_SCENES, ...EXTRA_SCENES };
 
 // ---------- 通用函数 ----------
 export function sameColor(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -254,7 +416,7 @@ export interface GuideItem {
   styleTags: string[] | null; thumbUrl: string | null; imageUrl: string | null;
 }
 export interface GuidePiece { category: GuideCategory; subCategory?: string; colorName?: string }
-export interface GuidePrefs { styles: string[]; avoidColors: string[] }
+export interface GuidePrefs { styles: string[]; avoidColors: string[]; gender?: GuideGender }
 export interface GuideSlot {
   category: GuideCategory; label: string; status: "owned" | "temp" | "suggest"; anchor: boolean;
   item: { id: number | null; name: string; colorName: string | null; thumbUrl: string | null; imageUrl: string | null } | null;
@@ -333,6 +495,11 @@ export function buildGuide(args: {
   let pool = spec.formulas.filter((formula) =>
     temperature === undefined || ((formula.minTemp === undefined || temperature >= formula.minTemp) && (formula.maxTemp === undefined || temperature < formula.maxTemp)));
   if (!pool.length) pool = spec.formulas;
+  const gender = prefs?.gender ?? "any";
+  if (gender !== "any") {
+    const fit = pool.filter((formula) => { const own = genderOf(formula); return !own || own === gender; });
+    if (fit.length) pool = fit;
+  }
 
   const rank = (cand: Cand, slot: SlotSpec) =>
     (cand.anchor ? 100 : 0) + (slot.types.some((type) => cand.tags.includes(type)) ? 5 : 0) + (cand.family === "neutral" ? 1 : 0);

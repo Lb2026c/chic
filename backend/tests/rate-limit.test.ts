@@ -66,29 +66,32 @@ test("游客接口按客户端 IP 限流，超限返回 429 与 Retry-After，�
   assert.equal(other.response.status, 200, "不同 IP 应使用独立计数");
 });
 
-test("衣橱写操作限流，读操作不受限，且按 IP 隔离", async () => {
+test("衣橱写操作限流：已登录的按用户计数（换 IP 也躲不掉），同一个 IP 下的别人不受影响，读操作不受限", async () => {
   const created = await guest("10.0.1.1");
   assert.equal(created.response.status, 200, created.text);
   const cookie = cookieHeader(created.cookies);
-  const write = (ip: string) => call("/api/v1/wardrobe/items", ip, {
+  const write = (ip: string, as: string) => call("/api/v1/wardrobe/items", ip, {
     method: "POST",
-    headers: { Cookie: cookie, "Content-Type": "application/json" },
+    headers: { Cookie: as, "Content-Type": "application/json" },
     body: JSON.stringify({ category: "top" }),
   });
 
   for (let i = 0; i < WRITE_MAX; i++) {
-    const result = await write("10.0.1.1");
+    const result = await write("10.0.1.1", cookie);
     assert.equal(result.response.status, 201, `第 ${i + 1} 次写入应成功: ${result.text}`);
   }
-  const blocked = await write("10.0.1.1");
+  const blocked = await write("10.0.1.1", cookie);
   assert.equal(blocked.response.status, 429);
   assert.ok(Number(blocked.response.headers.get("retry-after")) >= 1);
 
   const read = await call("/api/v1/wardrobe/items", "10.0.1.1", { headers: { Cookie: cookie } });
   assert.equal(read.response.status, 200, "写限流打满后读取仍应可用");
 
-  const otherIp = await write("10.0.1.2");
-  assert.equal(otherIp.response.status, 201, "不同 IP 的写入应使用独立计数");
+  assert.equal((await write("10.0.1.2", cookie)).response.status, 429, "同一个用户换 IP 也还是同一个计数");
+
+  const other = await guest("10.0.1.3");
+  const otherCookie = cookieHeader(other.cookies);
+  assert.equal((await write("10.0.1.1", otherCookie)).response.status, 201, "同一个 IP（比如同一个 WiFi）下的另一个用户有自己的计数");
 });
 
 test("搭配写操作同样被限流（未登录请求也会先计数）", async () => {

@@ -2,7 +2,7 @@ export interface Envelope<T> { code: number; message: string; data: T; traceId: 
 export interface User { id: string; name: string; email?: string | null; image?: string | null; emailVerified?: boolean; isAnonymous: boolean }
 export interface SceneQuestion { key: string; text: string; options: string[] }
 export interface Scene { id: number; code: string; name: string; category: string; formality: number; description: string | null; questions: SceneQuestion[]; taboos: unknown[]; palette: string[]; requiredItems: string[]; forbiddenItems: string[] }
-export interface ClothingItem { id: number; userId: string; category: string; subCategory: string | null; colorName: string | null; colorHex: string | null; material: string | null; seasons: string[]; styleTags: string[]; brand: string | null; imageUrl: string | null; thumbUrl: string | null; status: number; outfitCount?: number; laundry?: boolean; stored?: boolean; wearCount?: number }
+export interface ClothingItem { id: number; userId: string; category: string; subCategory: string | null; colorName: string | null; colorHex: string | null; material: string | null; seasons: string[]; styleTags: string[]; brand: string | null; imageUrl: string | null; thumbUrl: string | null; status: number; outfitCount?: number; laundry?: boolean; stored?: boolean; wearCount?: number; purchasePrice?: number | null; shareHidden?: boolean; wearsSinceWash?: number }
 export interface OutfitSlot { category: string; label: string; itemId: number | null; name?: string; placeholder?: boolean }
 export interface RecommendationCheck { ruleId: string; status: "matched" | "unmet" | "unknown"; message: string }
 export interface RecommendationAnswer { key: string; value: string; usedForRanking: boolean; reason?: string }

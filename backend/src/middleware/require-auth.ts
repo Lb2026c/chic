@@ -15,7 +15,20 @@ export async function resolveSession(headers: IncomingHttpHeaders): Promise<Sess
   return (await auth.api.getSession({ headers })) as Session | null;
 }
 
+/**
+ * 先把“这是谁”查出来放进 res.locals.session（没登录就不放，不报错）。
+ * 放在限流前面，限流才能按用户而不是按 IP 计数；requireAuth 看到已经有了就不再重复查。
+ */
+export const attachSession = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  if (!res.locals.session) {
+    const found = await resolveSession(req.headers).catch(() => null);
+    if (found) res.locals.session = found;
+  }
+  next();
+});
+
 export const requireAuth = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  if (res.locals.session) { next(); return; }
   const session = await resolveSession(req.headers);
   if (!session) {
     throw unauthorized();

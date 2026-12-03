@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import type { Session } from "../auth.js";
@@ -13,7 +13,9 @@ import {
   brief, buildPacking, dateInShanghai, healthReport, precheck, seasonPlan,
   type InsightItem, type WearStat,
 } from "../services/insights.js";
+import { dueForWash } from "../services/laundry.js";
 import { buildShopping } from "../services/starter.js";
+import { buildValueReport, type ValueItem } from "../services/value.js";
 import { buildCombos, classify, combosFor, spread, type ComboResult } from "../services/style.js";
 import { categories } from "../services/wardrobe.js";
 import { readPrefs } from "./guide.js";
@@ -66,6 +68,31 @@ function wearStats(owner: string): Map<number, WearStat> {
 insightsRouter.get("/health", asyncHandler(async (_req, res) => {
   const owner = userId(res);
   ok(res, healthReport(loadItems(owner), outfitCounts(owner), wearStats(owner)));
+}));
+
+// 该洗了：上次洗完之后穿的次数到了（按面料和类别的经验值）
+insightsRouter.get("/laundry", asyncHandler(async (_req, res) => {
+  const rows = db.select().from(clothingItem)
+    .where(and(eq(clothingItem.userId, userId(res)), eq(clothingItem.status, 1), eq(clothingItem.laundry, false), eq(clothingItem.stored, false), gt(clothingItem.wearsSinceWash, 0))).all();
+  ok(res, { items: dueForWash(rows.map((row) => ({
+    id: row.id, category: row.category, subCategory: row.subCategory, colorName: row.colorName, material: row.material,
+    wearsSinceWash: row.wearsSinceWash, thumbUrl: row.thumbUrl, imageUrl: row.imageUrl,
+  }))) });
+}));
+
+// 价值：每次穿着成本、最划算和最不划算的、可以整理出去的闲置衣物
+insightsRouter.get("/value", asyncHandler(async (_req, res) => {
+  const owner = userId(res);
+  const items: ValueItem[] = db.select().from(clothingItem).where(and(eq(clothingItem.userId, owner), eq(clothingItem.status, 1))).all().map((row) => ({
+    id: row.id, category: row.category, subCategory: row.subCategory, colorName: row.colorName, brand: row.brand, material: row.material,
+    purchasePrice: row.purchasePrice, purchaseDate: row.purchaseDate, wearCount: row.wearCount, createdAt: row.createdAt.getTime(), stored: row.stored,
+    thumbUrl: row.thumbUrl, imageUrl: row.imageUrl,
+  }));
+  // 最近一次穿的日期：从新到旧扫穿着记录，每件衣物只取第一次出现
+  const lastWorn = new Map<number, string>();
+  const logs = db.select({ date: wearLog.wearDate, itemIds: wearLog.itemIds }).from(wearLog).where(eq(wearLog.userId, owner)).orderBy(sql`${wearLog.wearDate} desc`).limit(3000).all();
+  for (const log of logs) for (const id of log.itemIds ?? []) if (!lastWorn.has(id)) lastWorn.set(id, log.date);
+  ok(res, buildValueReport(items, lastWorn, dateInShanghai()));
 }));
 
 // 补衣建议：再添哪三件基础款，能多搭出最多套。衣橱是空的也能给出建议。

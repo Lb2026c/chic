@@ -1,16 +1,19 @@
 import type { User } from "../types/api";
-import { ApiError, apiRequest, authRequest, guestRequest, hasStoredSession, requestRaw, businessUrl, setToken, clearToken, getToken } from "./http";
+import { ApiError, apiRequest, authRequest, businessUrl, clearToken, getToken, guestRequest, hasCookieSession, hasStoredSession, isWebPlatform, requestRaw } from "./http";
 import { deviceId } from "../utils/device";
 
 export async function guestLogin(): Promise<User> {
+  clearToken();
   const result = await guestRequest<{ user: User }>();
   return result.user;
 }
 export async function signIn(email: string, password: string): Promise<User> {
+  clearToken();
   const result = await authRequest<{ user: User }>("/sign-in/email", { method: "POST", data: { email, password } });
   return result.user;
 }
 export async function signUp(name: string, email: string, password: string): Promise<User> {
+  clearToken();
   const result = await authRequest<{ user: User }>("/sign-up/email", { method: "POST", data: { name, email, password } });
   return result.user;
 }
@@ -25,22 +28,26 @@ export async function signOut(): Promise<void> {
     try { await requestRaw(businessUrl("/auth/token"), { method: "DELETE" }); } catch { /* 离线也要能退出，本地清掉就行 */ }
     clearToken();
   }
-  try { await authRequest<unknown>("/sign-out", { method: "POST" }); } catch (error) { if (!(error instanceof ApiError) || error.status !== 401) throw error; }
+  // 微信登录没有 Cookie 会话，better-auth 的 sign-out 会因为“找不到会话”返回错误，所以只在有 Cookie 时才调用
+  if (!hasCookieSession()) return;
+  // 连不上服务（0）、已经没有会话（400、401）都算已退出；别的错误才往外抛
+  try { await authRequest<unknown>("/sign-out", { method: "POST" }); }
+  catch (error) { if (!(error instanceof ApiError) || ![0, 400, 401].includes(error.status)) throw error; }
 }
 
 /** 微信一键登录：只有小程序里能用。游客状态下登录会把游客的衣橱并入微信账号。 */
 export function wechatAvailable(): boolean {
+  if (isWebPlatform()) return false;
   let available = false;
   // #ifdef MP-WEIXIN
   available = true;
   // #endif
   return available;
 }
-export async function wechatLogin(): Promise<User> {
+export async function wechatLogin(): Promise<{ token: string; user: User }> {
+  clearToken();
   const code = await new Promise<string>((resolve, reject) => {
     uni.login({ provider: "weixin", success: (result) => (result.code ? resolve(result.code) : reject(new Error("微信没有返回登录凭证"))), fail: () => reject(new Error("无法调用微信登录")) });
   });
-  const result = await apiRequest<{ token: string; user: User }>("/auth/wechat", { method: "POST", data: { code, deviceId: deviceId() } });
-  setToken(result.token);
-  return result.user;
+  return apiRequest<{ token: string; user: User }>("/auth/wechat", { method: "POST", data: { code, deviceId: deviceId() } });
 }

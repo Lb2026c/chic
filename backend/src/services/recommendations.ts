@@ -26,6 +26,8 @@ const financeShoes: Slot = { category: "shoes", match: /皮鞋|牛津鞋|德比�
 const sceneRules: Readonly<Record<string, Rule>> = {
   interview_finance: { layouts: [[shirt, financeBottom, blazer, financeShoes]], mandatoryOuterwear: true },
   graduation_defense: { layouts: [[shirt, financeBottom, { category: "shoes" }]] },
+  business_meeting: { layouts: [[shirt, financeBottom, blazer, financeShoes]], mandatoryOuterwear: true },
+  party_evening: { layouts: [dressLayout, [shirt, { category: "bottom", match: /西裤/, description: "西裤" }, blazer, { category: "shoes" }]] },
   wedding_guest: {
     layouts: [dressLayout, [shirt, { category: "bottom", match: /西裤/, description: "西裤" }, blazer, { category: "shoes" }]],
     solidBans: ["black", "white"],

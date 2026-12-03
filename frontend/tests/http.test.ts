@@ -251,6 +251,31 @@ describe("H5 asset upload", () => {
 });
 
 describe("session unauthorized handling", () => {
+  it("does not let an older restore overwrite a newer explicit login", async () => {
+    const store = session.useSessionStore();
+    let release!: (response: Response) => void;
+    const delayed = new Promise<Response>((resolve) => { release = resolve; });
+    setFetch((input) => String(input) === "/api/v1/auth/me"
+      ? delayed
+      : jsonResponse({ user: { id: "u-new", name: "New" } }));
+    const restoring = store.restore();
+    await store.login("new@example.com", "secret");
+    release(jsonResponse({ code: 0, data: { id: "u-old", name: "Old" } }));
+    await restoring;
+    assert.equal(store.user?.id, "u-new");
+  });
+
+  it("finishes restoring even when the session check returns unauthorized", async () => {
+    const store = session.useSessionStore();
+    setFetch(() => jsonResponse({ message: "登录已过期" }, 401));
+
+    await store.restore();
+
+    assert.equal(store.user, null);
+    assert.equal(store.loading, false);
+    assert.equal(store.ready, true);
+  });
+
   it("clears the session user when a request emits unauthorized", async () => {
     const store = session.useSessionStore();
     setFetch((input) => {

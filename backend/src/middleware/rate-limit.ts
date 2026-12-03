@@ -12,7 +12,9 @@ export function rateLimit({ windowMs, max, skip }: { windowMs: number; max: numb
       return;
     }
     const now = Date.now();
-    const key = req.ip || "unknown";
+    // 已登录的按用户计数（同一个人换 IP 也躲不掉，同一个 WiFi 下的不同人也不会互相拖累）；没登录的按 IP
+    const who = (res.locals.session as { user?: { id?: string } } | undefined)?.user?.id;
+    const key = who ? `u:${who}` : req.ip || "unknown";
     let entry = clients.get(key);
     if (!entry || now >= entry.resetAt) {
       if (clients.size >= MAX_CLIENTS) {

@@ -1,3 +1,5 @@
+import { isWebPlatform } from "../services/http";
+
 // 取大致位置，只用来查天气：不保存到服务器，也不用于别的。
 // 拿不到（没授权、账号没有这个权限、开发者工具里）就返回空，后端会用默认城市，不影响使用。
 const KEY = "chic.location";
@@ -11,8 +13,16 @@ function readSaved(): Saved | undefined {
   return raw && typeof raw === "object" && typeof (raw as Saved).at === "number" ? (raw as Saved) : undefined;
 }
 
+/** 用户去设置里改了定位权限之后调用：清掉“刚失败过”的记号，下一次马上重新取位置。 */
+export function resetLocation(): void {
+  const saved = readSaved();
+  uni.setStorageSync(KEY, saved?.value ? { at: 0, value: saved.value } : { at: 0 });
+}
+
 /** 形如「119.60,39.94」（经度,纬度，保留两位小数，约 1 公里）；没有位置时返回 undefined */
 export function locationParam(): Promise<string | undefined> {
+  // 网页版没有这个接口。编译时会去掉下面的小程序代码，但用 tsx 跑测试时不会，所以这里再按平台判断一次
+  if (isWebPlatform()) return Promise.resolve(undefined);
   // #ifdef MP-WEIXIN
   const saved = readSaved();
   const now = Date.now();

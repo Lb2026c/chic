@@ -14,9 +14,10 @@ import { buildGuide, type GuideItem, type GuidePrefs } from "../services/guide.j
 
 export const STYLE_OPTIONS = ["简约", "通勤", "休闲", "优雅", "运动", "复古"] as const;
 
-export function readPrefs(owner: string): { scenes: string[]; styles: string[]; avoidColors: string[]; set: boolean } {
+export type Gender = "female" | "male" | "any";
+export function readPrefs(owner: string): { scenes: string[]; styles: string[]; avoidColors: string[]; gender: Gender; set: boolean } {
   const row = db.select().from(userPref).where(eq(userPref.userId, owner)).get();
-  return { scenes: row?.scenes ?? [], styles: row?.styles ?? [], avoidColors: row?.avoidColors ?? [], set: !!row };
+  return { scenes: row?.scenes ?? [], styles: row?.styles ?? [], avoidColors: row?.avoidColors ?? [], gender: (row?.gender as Gender | undefined) ?? "any", set: !!row };
 }
 
 // ---------- 穿搭指南：不登录也能用；登录后会用上衣橱和偏好 ----------
@@ -61,7 +62,7 @@ guideRouter.post("/", requireTrustedOrigin, asyncHandler(async (req, res) => {
       wardrobe = [...wardrobe, ...anchors.filter((row) => !have.has(row.id)).map(toGuide)];
     }
     const saved = readPrefs(owner);
-    prefs = { styles: saved.styles, avoidColors: saved.avoidColors };
+    prefs = { styles: saved.styles, avoidColors: saved.avoidColors, gender: saved.gender };
     offset = userComfort(owner).offset;
   }
   const effective = data.temperature === undefined ? undefined : data.temperature + offset;
@@ -82,6 +83,8 @@ const prefInput = z.object({
   scenes: z.array(z.string().trim().min(1).max(48)).max(5),
   styles: z.array(z.enum(STYLE_OPTIONS)).max(4),
   avoidColors: z.array(z.string().trim().min(1).max(12)).max(6),
+  // 不传就保持原来的
+  gender: z.enum(["female", "male", "any"]).optional(),
 }).strict();
 
 prefsRouter.get("/", asyncHandler(async (_req, res) => {
@@ -95,7 +98,7 @@ prefsRouter.put("/", requireTrustedOrigin, asyncHandler(async (req, res) => {
     const found = db.select({ code: scene.code }).from(scene).where(and(inArray(scene.code, scenes), eq(scene.status, 1))).all();
     if (found.length !== scenes.length) throw notFound("场景不存在");
   }
-  const values = { scenes, styles: [...new Set(data.styles)], avoidColors: [...new Set(data.avoidColors)] };
+  const values = { scenes, styles: [...new Set(data.styles)], avoidColors: [...new Set(data.avoidColors)], ...(data.gender ? { gender: data.gender } : {}) };
   db.insert(userPref).values({ userId: owner, ...values })
     .onConflictDoUpdate({ target: userPref.userId, set: { ...values, updatedAt: new Date() } }).run();
   ok(res, readPrefs(owner));

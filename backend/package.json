@@ -22,7 +22,10 @@
     "db:backup": "tsx src/db/backup.ts",
     "db:seed": "tsx src/db/seed.ts",
     "assets:cleanup": "tsx src/db/cleanup-assets.ts",
-    "test": "tsx --test tests/*.test.ts",
+    "env:init": "tsx src/db/init-env.ts",
+    "reports:list": "tsx src/db/list-reports.ts",
+    "admin:delete-user": "tsx src/db/admin-delete-user.ts",
+    "test": "node scripts/run-tests.mjs",
     "db:studio": "drizzle-kit studio",
     "setup": "npm run auth:generate && npm run db:push && npm run db:seed"
   },

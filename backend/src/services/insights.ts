@@ -24,7 +24,12 @@ export function brief(item: InsightItem): Brief {
 
 const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" });
 /** 上海时区的 YYYY-MM-DD。 */
-export function dateInShanghai(at: number = Date.now()): string { return dateFormat.format(at); }
+export function dateInShanghai(at: number = Date.now()): string {
+  // 用 formatToParts 自己拼：不依赖某个语言环境的输出格式（精简版 ICU 的 Node 里 en-CA 会输出 11/27/2026）
+  const parts = dateFormat.formatToParts(at);
+  const pick = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${pick("year")}-${pick("month")}-${pick("day")}`;
+}
 export function addDays(date: string, days: number): string {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
@@ -88,7 +93,7 @@ export function healthReport(items: readonly InsightItem[], outfitCount: Readonl
 
   const count = (category: string) => items.filter((item) => item.category === category).length;
   const gaps: string[] = [];
-  if (total >= 3) {
+  if (total >= 1) {
     if (count("top") + count("dress") < 3) gaps.push("上装偏少，至少备 3 件能换着穿的");
     if (count("bottom") + count("dress") < 2) gaps.push("下装偏少，至少备 2 条");
     if (count("shoes") < 2) gaps.push("鞋偏少，通勤和休闲各一双更方便");
@@ -108,7 +113,7 @@ export function healthReport(items: readonly InsightItem[], outfitCount: Readonl
   if (dominantColor && dominantColor.share >= 50) score -= 10;
   if (total > 0 && idleAll.length / total >= 0.4) score -= 15;
   score -= Math.min(15, sameKind.length * 5);
-  if (total < 3) score = 0;
+  if (total < 1) score = 0;
 
   return { total, score: Math.max(0, score), byCategory, colors, dominantColor, sameKind, seasons, idleCount: idleAll.length, idle, gaps, suggestions };
 }

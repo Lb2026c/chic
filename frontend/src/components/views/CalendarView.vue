@@ -48,6 +48,7 @@ const summary = computed(() => {
   return `${range}${stats.daysLogged} 天记录了穿搭`;
 });
 function shift(delta: number) {
+  if (!month.value) return;
   const [year, value] = month.value.split("-").map(Number) as [number, number];
   const next = new Date(Date.UTC(year, value - 1 + delta, 1));
   void load(`${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`);
@@ -89,6 +90,7 @@ async function remove(id: number) {
         <text class="month">{{ title }}</text>
         <button class="arrow" :disabled="busy || isCurrent" aria-label="下个月" @tap="shift(1)">›</button>
       </view>
+      <text v-if="error" class="fx-error" role="alert">{{ error }}</text>
       <text v-if="summary" class="fx-note summary">{{ summary }}</text>
 
       <view class="head"><text v-for="w in weekdays" :key="w" class="wd">{{ w }}</text></view>
@@ -127,7 +129,6 @@ async function remove(id: number) {
 .nav { display:flex; align-items:center; justify-content:space-between; }
 .month { font-size:17px; font-weight:600; letter-spacing:-.01em; }
 .arrow { width:44px; height:44px; min-height:44px; margin:0; padding:0; border:0; border-radius:50%; background:transparent; color:var(--ink); font-size:24px; line-height:44px; }
-.arrow[disabled] { opacity:.3; }
 .summary { margin-bottom:12px; }
 .head { display:grid; grid-template-columns:repeat(7, 1fr); padding:4px 0; }
 .wd { text-align:center; font-size:12px; color:var(--muted); }

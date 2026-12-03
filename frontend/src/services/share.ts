@@ -19,3 +19,17 @@ export const sendSuggestion = (id: number, itemIds: number[], message?: string) 
 export const listSuggestions = (box: "inbox" | "sent") => apiRequest<Suggestion[]>(`/share/suggestions?box=${box}`);
 export const acceptSuggestion = (id: number) => apiRequest<{ outfitId: number }>(`/share/suggestions/${id}/accept`, { method: "POST", data: {} });
 export const removeSuggestion = (id: number) => apiRequest<{ id: number; deleted: boolean }>(`/share/suggestions/${id}`, { method: "DELETE" });
+
+export type ReportReason = "spam" | "abuse" | "sexual" | "illegal" | "other";
+export const REPORT_REASONS: Array<{ key: ReportReason; label: string }> = [
+  { key: "spam", label: "垃圾信息或广告" }, { key: "abuse", label: "辱骂或骚扰" }, { key: "sexual", label: "色情低俗" },
+  { key: "illegal", label: "违法违规" }, { key: "other", label: "其他" },
+];
+export interface BlockedPerson { id: number; name: string; createdAt: string | number }
+export const listBlocks = () => apiRequest<BlockedPerson[]>("/share/blocks");
+export const unblock = (id: number) => apiRequest<{ id: number; deleted: boolean }>(`/share/blocks/${id}`, { method: "DELETE" });
+export const blockShare = (shareId: number) => apiRequest<{ blocked: boolean }>(`/share/${shareId}/block`, { method: "POST", data: {} });
+export const reportShare = (shareId: number, reason: ReportReason, block: boolean) =>
+  apiRequest<{ reported: boolean; blocked: boolean }>(`/share/${shareId}/report`, { method: "POST", data: { reason, block } });
+export const reportSuggestion = (id: number, reason: ReportReason, block: boolean) =>
+  apiRequest<{ reported: boolean; blocked: boolean }>(`/share/suggestions/${id}/report`, { method: "POST", data: { reason, block } });

@@ -9,10 +9,10 @@ import { useSessionStore } from "../../stores/session";
 import PrivateImage from "../../components/PrivateImage.vue";
 import { go, switchTab, toast } from "../../utils/navigation";
 import UiIcon from "../../components/UiIcon.vue";
+import TryOn from "../../components/TryOn.vue";
 import SegmentBar from "../../components/SegmentBar.vue";
 import PackingView from "../../components/views/PackingView.vue";
 import PlansView from "../../components/views/PlansView.vue";
-import ScenesView from "../../components/views/ScenesView.vue";
 import ShareView from "../../components/views/ShareView.vue";
 import CalendarView from "../../components/views/CalendarView.vue";
 import EmptyState from "../../components/EmptyState.vue";
@@ -21,23 +21,44 @@ import Skeleton from "../../components/Skeleton.vue";
 import { logWear, todayTemperature } from "../../services/activity";
 import { getShare } from "../../services/share";
 import { takeSegment } from "../../utils/segment";
+import { FEATURES } from "../../utils/features";
+import { useUnlock } from "../../composables/useUnlock";
+import { useTabSwipe } from "../../composables/useTabSwipe";
+const { tabEnterClass, onSwipeStart, onSwipeEnd } = useTabSwipe(2);
 
 const session = useSessionStore();
 // 搭配里的小类：已保存的搭配、按场合选、日程、出行打包、共享衣橱
 const seg = ref("outfits");
 const shareBadge = ref(0);
-const segments = computed(() => [{ key: "outfits", label: "我的搭配" }, { key: "calendar", label: "日历" }, { key: "scenes", label: "场合" }, { key: "plans", label: "日程" }, { key: "packing", label: "出行" }, { key: "share", label: "共享", badge: shareBadge.value }]);
+let badgeRequest = 0;
+// 衣橱不到 10 件时只有“我的搭配”和“场合”；日历、日程、出行、共享等够了再出现（见 useUnlock）。有人给你发了共享建议时，“共享”照常显示。
+const { unlocked } = useUnlock();
+const segments = computed(() => [
+  { key: "outfits", label: "我的搭配" },
+  ...(unlocked.value ? [{ key: "calendar", label: "日历" }] : []),
+  ...(unlocked.value ? [{ key: "plans", label: "日程" }, { key: "packing", label: "出行" }] : []),
+  ...(FEATURES.share && (unlocked.value || shareBadge.value > 0) ? [{ key: "share", label: "共享", badge: shareBadge.value }] : []),
+]);
+watch(segments, (list) => { if (!list.some((entry) => entry.key === seg.value)) seg.value = "outfits"; });
 async function refreshBadge() {
-  if (!session.user) { shareBadge.value = 0; return; }
-  try { shareBadge.value = (await getShare()).unreadSuggestions; } catch { shareBadge.value = 0; }
+  const request = ++badgeRequest;
+  const userId = session.user?.id;
+  if (!userId) { shareBadge.value = 0; return; }
+  try {
+    const result = await getShare();
+    if (request === badgeRequest && session.user?.id === userId) shareBadge.value = result.unreadSuggestions;
+  } catch { if (request === badgeRequest && session.user?.id === userId) shareBadge.value = 0; }
 }
+const wearing = ref(false);
 async function wear(item: Outfit) {
-  if (locked.value) return;
+  if (locked.value || wearing.value) return;
+  wearing.value = true;
   try {
     const temperature = await todayTemperature();
     await logWear({ itemIds: item.itemIds, outfitId: item.id, ...(temperature === undefined ? {} : { temperature }) });
     toast("已记录今天穿了这套");
   } catch (e) { toast(e instanceof Error ? e.message : "记录失败，请重试"); }
+  finally { wearing.value = false; }
 }
 const outfits = ref<Outfit[]>([]);
 const clothes = ref<ClothingItem[]>([]);
@@ -58,6 +79,7 @@ function clothingName(id: number) {
 }
 function clothingImage(id: number) { const item = clothesById.value.get(id); return item?.thumbUrl || item?.imageUrl || ""; }
 const filteredClothes = computed(() => clothes.value.filter((item) => `${clothingName(item.id)} ${item.material || ""} ${item.styleTags?.join(" ") ?? ""}`.toLowerCase().includes(search.value.trim().toLowerCase())));
+const selectedItems = computed(() => selectedIds.value.map((id) => clothesById.value.get(id)).filter((item): item is ClothingItem => !!item));
 const unavailableIds = computed(() => selectedIds.value.filter((id) => !clothesById.value.has(id)));
 function closeEditor() { editorOpen.value = false; editingId.value = null; name.value = ""; selectedIds.value = []; search.value = ""; formError.value = ""; }
 function clear() {
@@ -65,13 +87,14 @@ function clear() {
   busy.value = false; saving.value = false; deleting.value = false; error.value = ""; unauthorized.value = false;
   closeEditor();
 }
-watch(() => session.user?.id, () => { clear(); if (visible) void load(); }, { flush: "sync" });
+watch(() => session.user?.id, () => { clear(); seg.value = "outfits"; badgeRequest++; shareBadge.value = 0; if (visible) { void load(); void refreshBadge(); } }, { flush: "sync" });
 onShow(() => {
   visible = true;
   const next = takeSegment("outfits");
   if (next && segments.value.some((entry) => entry.key === next)) seg.value = next;
   void refreshBadge();
-  if (!locked.value) { closeEditor(); void load(); }
+  // 正在编辑时不要清掉填到一半的内容（比如去“添加衣物”再回来）
+  if (!locked.value) { if (!editorOpen.value) closeEditor(); void load(); }
 });
 onHide(() => { visible = false; });
 onReachBottom(() => { if (hasMore.value && !error.value) void load(false); });
@@ -148,13 +171,13 @@ function remove(item: Outfit) {
 </script>
 
 <template>
-  <view class="screen outfits-screen">
+  <view class="screen outfits-screen" :class="tabEnterClass" @touchstart="onSwipeStart" @touchend="onSwipeEnd">
     <view class="editorial-heading flat">
       <text class="editorial-title" role="heading" aria-level="1">搭配</text>
     </view>
     <SegmentBar v-if="session.user && !unauthorized" v-model="seg" :options="segments" />
     <OfflineBanner v-if="seg === 'outfits'" @retry="load()" />
-    <view v-if="!session.user || unauthorized" class="state"><text>{{ unauthorized ? error : '登录或开启游客体验，保存自己的搭配。' }}</text><button class="text-button" @tap="switchTab('pages/account/index')">前往账号页</button></view>
+    <view v-if="!session.user || unauthorized" class="state"><text>{{ unauthorized ? error : '登录，保存自己的搭配。' }}</text><button class="text-button" @tap="switchTab('pages/account/index')">前往账号页</button></view>
     <template v-else-if="seg === 'outfits'">
       <view class="toolbar"><text class="count">共 {{ total }} 套</text><button class="create-button icon-action" :disabled="locked || !!error" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" @tap="openEditor()"><UiIcon name="plus-light" />新建搭配</button></view>
       <Skeleton v-if="busy && !outfits.length && !error" kind="list" :count="4" />
@@ -178,6 +201,7 @@ function remove(item: Outfit) {
             <text>{{ clothingName(id) }}</text><text class="chip-remove">移除</text>
           </button>
         </view>
+        <TryOn v-if="selectedItems.length" :items="selectedItems" />
         <text v-if="unavailableIds.length" class="error-message">有单品暂不可用，请移除后选择替代衣物</text>
         <view v-if="!clothes.length" class="state">
           <text>衣橱还没有衣物，先添加几件再来搭配。</text>
@@ -245,7 +269,7 @@ function remove(item: Outfit) {
             <text v-if="!item.itemIds.length" class="hint">这套搭配暂无单品，可编辑后补充。</text>
           </view>
           <view class="card-actions">
-            <button class="text-button" :disabled="locked || !!error" @tap.stop="wear(item)">今天穿这套</button>
+            <button class="text-button" :disabled="locked || !!error || wearing" @tap.stop="wear(item)">{{ wearing ? '正在记录…' : '今天穿这套' }}</button>
             <button class="text-button" :disabled="locked || !!error" @tap.stop="openEditor(item)">编辑搭配</button>
             <button class="delete-button" :disabled="locked" @tap.stop="remove(item)">删除搭配</button>
           </view>
@@ -254,7 +278,6 @@ function remove(item: Outfit) {
       <button v-if="hasMore" class="load-more" :disabled="locked" @tap="load(false)">{{ busy ? '加载中…' : `加载更多（${outfits.length} / ${total}）` }}</button>
     </template>
     <CalendarView v-else-if="seg === 'calendar'" />
-    <ScenesView v-else-if="seg === 'scenes'" />
     <PlansView v-else-if="seg === 'plans'" />
     <PackingView v-else-if="seg === 'packing'" />
     <ShareView v-else-if="seg === 'share'" @accepted="seg = 'outfits'; refreshBadge(); load()" />

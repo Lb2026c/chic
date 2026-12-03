@@ -8,6 +8,9 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 
 export function drawPoster(canvasId: string, data: PosterData, instance?: unknown): Promise<string> {
   return new Promise((resolve, reject) => {
+    // 画布没有响应（比如页面已经切走）时不要一直转圈
+    const guard = setTimeout(() => reject(new Error("生成图片超时，请重试")), 10_000);
+    const done = <T>(next: (value: T) => void) => (value: T) => { clearTimeout(guard); next(value); };
     const ctx = uni.createCanvasContext(canvasId, instance as never);
     ctx.setFillStyle("#f4f3ef");
     ctx.fillRect(0, 0, POSTER_WIDTH, POSTER_HEIGHT);
@@ -18,7 +21,7 @@ export function drawPoster(canvasId: string, data: PosterData, instance?: unknow
     ctx.setFontSize(48); ctx.setFillStyle("#15171a");
     ctx.fillText(clip(data.scene, 10), 40, 170);
     ctx.setFontSize(24); ctx.setFillStyle("#45484c");
-    ctx.fillText(clip(data.sub, 24), 40, 216);
+    ctx.fillText(clip(data.sub, 20), 40, 216);
     let y = 296;
     for (const slot of data.slots.slice(0, 5)) {
       ctx.beginPath();
@@ -34,14 +37,14 @@ export function drawPoster(canvasId: string, data: PosterData, instance?: unknow
       y += 100;
     }
     ctx.setFontSize(22); ctx.setFillStyle("#686b6f");
-    ctx.fillText(clip(data.footer, 28), 40, POSTER_HEIGHT - 48);
+    ctx.fillText(clip(data.footer, 24), 40, POSTER_HEIGHT - 48);
     ctx.draw(false, () => {
       // 留一点时间让画布落笔，再导出成图片
       setTimeout(() => {
         uni.canvasToTempFilePath({
           canvasId, width: POSTER_WIDTH, height: POSTER_HEIGHT, destWidth: POSTER_WIDTH * 2, destHeight: POSTER_HEIGHT * 2, fileType: "png",
-          success: (result) => resolve(result.tempFilePath),
-          fail: () => reject(new Error("生成图片失败，请重试")),
+          success: done((result: { tempFilePath: string }) => resolve(result.tempFilePath)),
+          fail: done(() => reject(new Error("生成图片失败，请重试"))),
         }, instance as never);
       }, 120);
     });

@@ -11,7 +11,7 @@ import ColorDot from "../../components/ColorDot.vue";
 
 interface Row {
   id: number; path: string; type: string; state: "queued" | "uploading" | "done" | "error";
-  url: string; error: string; category: string; name: string; colorName: string; guessed: string;
+  url: string; error: string; saveError: string; category: string; name: string; colorName: string; guessed: string;
 }
 const MAX = 9;
 const session = useSessionStore();
@@ -44,7 +44,7 @@ async function choose() {
   try {
     const files = await pickImages(source, source === "camera" ? 1 : room);
     for (const file of files.slice(0, room)) {
-      rows.value.push({ id: ++seq, path: file.path, type: file.type, state: "queued", url: "", error: "", category: "", name: "", colorName: "", guessed: "" });
+      rows.value.push({ id: ++seq, path: file.path, type: file.type, state: "queued", url: "", error: "", saveError: "", category: "", name: "", colorName: "", guessed: "" });
     }
     void pump();
   } catch (e) {
@@ -75,26 +75,32 @@ async function upload(row: Row) {
   }
 }
 function retry(row: Row) { row.state = "queued"; row.error = ""; void pump(); }
-function remove(row: Row) { rows.value = rows.value.filter((entry) => entry.id !== row.id); }
+// 正在保存时不让移除：保存是逐张提交的，中途移除的照片可能已经提交了
+function remove(row: Row) { if (saving.value) return; rows.value = rows.value.filter((entry) => entry.id !== row.id); }
 function pickColor(row: Row, name: string) { row.colorName = row.colorName === name ? "" : name; }
 
 async function save() {
   if (!canSave.value) return;
   saving.value = true;
   let added = 0;
-  for (const row of [...ready.value]) {
-    try {
-      await createItem({
-        category: row.category, imageUrl: row.url,
-        ...(row.name.trim() ? { subCategory: row.name.trim() } : {}), ...(row.colorName ? { colorName: row.colorName } : {}),
-      });
-      added++;
-      rows.value = rows.value.filter((entry) => entry.id !== row.id);
-    } catch (e) { row.error = e instanceof Error ? e.message : "保存失败"; row.state = "error"; }
-  }
-  saving.value = false;
+  try {
+    for (const row of [...ready.value]) {
+      row.saveError = "";
+      try {
+        await createItem({
+          category: row.category, imageUrl: row.url,
+          ...(row.name.trim() ? { subCategory: row.name.trim() } : {}), ...(row.colorName ? { colorName: row.colorName } : {}),
+        });
+        added++;
+        rows.value = rows.value.filter((entry) => entry.id !== row.id);
+      } catch (e) {
+        // 照片已经上传好了，只是这一件没存成：留在列表里并写明原因，可以直接再点保存重试（不要改成“上传失败”，那样只能删掉重拍）
+        row.saveError = e instanceof Error ? e.message : "保存失败，请重试";
+      }
+    }
+  } finally { saving.value = false; }
   if (!rows.value.length) { toast(`已添加 ${added} 件`); switchTab("pages/wardrobe/index"); }
-  else toast(`已添加 ${added} 件，还有 ${rows.value.length} 张没处理好`);
+  else toast(added ? `已添加 ${added} 件，还有 ${rows.value.length} 张没存成，原因见各张下方` : "没能保存，原因见各张下方");
 }
 </script>
 
@@ -102,11 +108,11 @@ async function save() {
   <view class="screen batch-screen">
     <view class="editorial-heading flat">
       <text class="editorial-title" role="heading" aria-level="1">批量添加</text>
-      <text class="editorial-deck">一次选多张照片，每张只要点一下类别。颜色先帮你猜好，猜错了改一下。</text>
+      <text class="editorial-deck">一次选多张照片，每张只要点一下类别。颜色先帮你猜好，猜错了改一下。只拍衣物，避开人脸和证件。</text>
     </view>
 
     <view v-if="!session.user" class="fx-empty">
-      <text>登录或开启游客体验后，才能添加到衣橱。</text>
+      <text>登录后，才能添加到衣橱。</text>
       <button class="fx-btn" @tap="switchTab('pages/account/index')">前往账号页</button>
     </view>
     <template v-else>
@@ -130,9 +136,10 @@ async function save() {
             <view class="fx-chips tight">
               <button v-for="name in choices(row)" :key="name" class="fx-chip small-chip" :class="{ on: row.colorName === name }" @tap="pickColor(row, name)"><ColorDot v-if="row.colorName !== name" :color="swatchFromName(name)" />{{ name }}</button>
             </view>
+            <text v-if="row.saveError" class="fx-error" role="alert">{{ row.saveError }}</text>
             <text v-if="row.guessed" class="fx-note">按照片猜的颜色是“{{ row.guessed }}”，不对就改一下。</text>
             <input v-model="row.name" class="fx-input" placeholder="名称（选填），例如：牛仔外套" maxlength="48" />
-            <view class="actions"><button class="fx-text-btn" @tap="remove(row)">移除这张</button></view>
+            <view class="actions"><button class="fx-text-btn" :disabled="saving" @tap="remove(row)">移除这张</button></view>
           </template>
         </view>
       </view>

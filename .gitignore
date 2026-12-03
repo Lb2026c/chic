@@ -14,3 +14,6 @@ wx_object/project.private.config.json
 .zcode/
 .agents/
 .screenshots/
+
+# 一键检查脚本的输出
+check-report.txt

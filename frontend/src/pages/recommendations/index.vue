@@ -12,6 +12,7 @@ import PrivateImage from "../../components/PrivateImage.vue";
 import { go, switchTab, toast } from "../../utils/navigation";
 import { useSessionStore } from "../../stores/session";
 import UiIcon from "../../components/UiIcon.vue";
+import TryOn from "../../components/TryOn.vue";
 
 const session = useSessionStore();
 const code = ref("");
@@ -45,6 +46,11 @@ let requestVersion = 0;
 let temperatureEditVersion = 0;
 const categoryNames: Record<string, string> = { top: "上装", bottom: "下装", dress: "连衣裙", outerwear: "外套", shoes: "鞋", bag: "包", accessory: "配饰" };
 const current = computed(() => result.value?.recommendations[selected.value] ?? null);
+// 推荐里的每件衣物：优先用读到的衣物详情（有款式和颜色），读不到就用名称凑一个
+const tryOnItems = computed(() => (current.value?.items ?? []).filter((slot) => slot.itemId != null).map((slot) => {
+  const item = slot.itemId == null ? undefined : resultItems.value[slot.itemId];
+  return { category: slot.category, subCategory: item?.subCategory ?? slot.name ?? null, colorName: item?.colorName ?? slot.name ?? null, name: slot.name ?? null, imageUrl: item?.imageUrl ?? null, thumbUrl: item?.thumbUrl ?? null };
+}));
 const ownedItems = computed(() => current.value?.items.filter((item) => item.itemId != null) ?? []);
 const explanations = computed(() => (current.value?.reasons ?? []).filter(reason => !/#[0-9a-f]{3,8}/i.test(reason)));
 const canSave = computed(() => !!current.value?.itemIds.length && current.value.canSave !== false && !current.value.missingCategories.length && current.value.items.every(item => item.itemId != null));
@@ -174,7 +180,7 @@ async function findReplacements(itemId: number) {
     replacementCandidates.value = next.recommendations;
     if (next.searchStatus === "no_replacement" || !next.recommendations.length) toast("暂时没有可替换单品，当前搭配未更改");
     await loadPhotos(next.recommendations, requestOwner, requestOwnerVersion, requestAtStart);
-  } catch (e) { if (requestOwner === session.user?.id && requestOwnerVersion === ownerVersion && requestAtStart === requestVersion) error.value = e instanceof Error ? e.message : "换件暂时不可用，请稍后重试"; }
+  } catch (e) { if (requestOwner === session.user?.id && requestOwnerVersion === ownerVersion && requestAtStart === requestVersion) { replacementTarget.value = null; error.value = e instanceof Error ? e.message : "换件暂时不可用，请稍后重试"; } }
   finally { if (requestAtStart === requestVersion) busy.value = false; }
 }
 function applyReplacement(candidate: Recommendation) {
@@ -184,6 +190,12 @@ function applyReplacement(candidate: Recommendation) {
   result.value = { ...result.value, recommendations };
   selected.value = replacementBaseIndex.value;
   replacementCandidates.value = []; replacementTarget.value = null;
+}
+// 再点一次已选的答案就取消；整体换一个新对象，不在模板里直接改
+function toggleAnswer(key: string, option: string) {
+  const next = { ...answers.value };
+  if (next[key] === option) delete next[key]; else next[key] = option;
+  answers.value = next;
 }
 function dismissReplacements() { replacementCandidates.value = []; replacementTarget.value = null; }
 const wearing = ref(false);
@@ -240,9 +252,9 @@ function addClothing() {
           <view v-if="!autoTemperature" class="temperature-input"><input id="recommend-temperature" v-model="temperature" type="text" inputmode="decimal" aria-label="当天温度，摄氏度，可留空" placeholder="可留空，范围 -50 至 60" /></view>
           <text v-if="!autoTemperature" class="field-note">{{ weatherStatus }}</text>
           <text v-if="forecast?.notice" class="field-note">{{ forecast.notice }}</text>
-          <view v-for="question in scene.questions || []" :key="question.key" class="question-block"><text class="field-title">{{ question.text }}</text><view class="options"><button v-for="option in question.options" :key="option" class="option motion-selection" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" :class="{ chosen: answers[question.key] === option }" :aria-pressed="answers[question.key] === option" :disabled="busy" @tap="answers[question.key] === option ? delete answers[question.key] : answers[question.key] = option">{{ option }}</button></view></view>
+          <view v-for="question in scene.questions || []" :key="question.key" class="question-block"><text class="field-title">{{ question.text }}</text><view class="options"><button v-for="option in question.options" :key="option" class="option motion-selection" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" :class="{ chosen: answers[question.key] === option }" :aria-pressed="answers[question.key] === option" :disabled="busy" @tap="toggleAnswer(question.key, option)">{{ option }}</button></view></view>
         </view>
-        <text v-if="!session.user" class="field-note">登录或使用游客衣橱后可查看搭配，登录后可从首页继续此场合。</text>
+        <text v-if="!session.user" class="field-note">登录后可查看搭配，也可以从首页继续此场合。</text>
         <button class="primary-button" :disabled="busy" :loading="busy && !saving" @tap="viewOutfits">{{ saving ? '正在保存…' : busy ? '正在读取搭配…' : result ? '更新搭配' : '查看搭配' }}</button>
       </view>
       <view v-if="error && scene" class="error-line" role="alert">{{ error }}<text>请点击{{ result ? '更新搭配' : '查看搭配' }}重试。</text></view>
@@ -251,6 +263,7 @@ function addClothing() {
         <scroll-view v-if="result.recommendations.length > 1" scroll-x class="filters"><view class="recommend-tabs"><button v-for="(item, index) in result.recommendations" :key="item.id" class="motion-selection" hover-class="motion-pressed" :hover-start-time="0" :hover-stay-time="90" :class="{ active: selected === index }" :aria-pressed="selected === index" :disabled="busy" @tap="selected = index">搭配 {{ index + 1 }}</button></view></scroll-view>
         <view v-if="current" class="recommend-card rise" :key="current.id">
           <view class="card-heading"><text class="section-title">搭配 {{ selected + 1 }}</text><text class="recommend-badge">{{ current.missingCategories.length ? '待补齐' : '单品齐全' }}</text></view>
+          <TryOn v-if="tryOnItems.length" :items="tryOnItems" :width="132" />
           <view class="slot-list">
             <view v-for="slot in ownedItems" :key="slot.itemId ?? slot.category" class="slot-row">
               <view class="slot-photo"><PrivateImage thumb v-if="slot.itemId && (resultItems[slot.itemId]?.thumbUrl || resultItems[slot.itemId]?.imageUrl)" :src="resultItems[slot.itemId]?.thumbUrl || resultItems[slot.itemId]?.imageUrl" :alt="slot.name || slot.label" /><text v-else>未添加照片</text></view>

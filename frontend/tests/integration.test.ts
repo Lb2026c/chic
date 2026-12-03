@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
 // The bridge supplies the URL resolution and cookie jar that a browser provides to fetch.
 test("frontend services complete a real backend flow with isolated SQLite", async () => {
@@ -19,11 +19,11 @@ test("frontend services complete a real backend flow with isolated SQLite", asyn
       BETTER_AUTH_URL: "http://localhost:3000", FRONTEND_ORIGIN: "http://localhost:5174",
       QWEATHER_API_KEY: "", QWEATHER_API_HOST: "",
     });
-    const requireBackend = createRequire(new URL("../../backend/package.json", import.meta.url));
-    const Database = requireBackend("better-sqlite3");
-    const sqlite = new Database(process.env.DATABASE_URL);
-    sqlite.exec((await readFile(new URL("../../backend/drizzle/0000_baseline.sql", import.meta.url), "utf8")).replaceAll("--> statement-breakpoint", ""));
-    sqlite.close();
+    // 和 `npm run db:migrate` 一样执行全部迁移（只有基线的话缺 outfit_item、wear_log、laundry 等后来加的表和列）。
+    // 迁移脚本按当前目录找 SQL 文件，所以临时切到 backend 目录。
+    const previousDirectory = process.cwd();
+    process.chdir(fileURLToPath(new URL("../../backend/", import.meta.url)));
+    try { await import("../../backend/src/db/migrate.js"); } finally { process.chdir(previousDirectory); }
     const database = await import("../../backend/src/db/index.js");
     closeDatabase = database.closeDatabase;
     const seeds = JSON.parse(await readFile(new URL("../../backend/src/db/seeds/scenes.json", import.meta.url), "utf8"));

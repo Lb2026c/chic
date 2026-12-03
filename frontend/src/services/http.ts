@@ -18,9 +18,13 @@ export class ApiError extends Error {
 export type RequestOptions = { method?: string; data?: unknown; headers?: Record<string, string>; timeout?: number; cache?: boolean };
 const TOKEN_KEY = "chic.session.token";
 // 微信登录得到的令牌；小程序里的 Cookie 靠自己维护，真机上不如令牌稳
-export function getToken(): string { const value = uni.getStorageSync(TOKEN_KEY); return typeof value === "string" ? value : ""; }
-export function setToken(token: string) { uni.setStorageSync(TOKEN_KEY, token); }
-export function clearToken() { uni.removeStorageSync(TOKEN_KEY); }
+export function getToken(): string {
+  if (isH5) return ""; // 网页版用浏览器的 Cookie，不用令牌
+  const value = uni.getStorageSync(TOKEN_KEY);
+  return typeof value === "string" ? value : "";
+}
+export function setToken(token: string) { if (!isH5) uni.setStorageSync(TOKEN_KEY, token); }
+export function clearToken() { if (!isH5) uni.removeStorageSync(TOKEN_KEY); }
 export function isWebPlatform() { return isH5; }
 export function businessUrl(path: string) { return `${API_BASE}/api/v1${path}`; }
 export function assetUrl(path: string) { return `${API_BASE}${path}`; }
@@ -28,13 +32,18 @@ export function clientHeaders(): Record<string, string> {
   if (isH5) return {};
   const cookies = uni.getStorageSync("chic.session.cookies") as string | undefined;
   const token = getToken();
-  return { Origin: CLIENT_ORIGIN, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(cookies ? { Cookie: cookies } : {}) };
+  return { Origin: CLIENT_ORIGIN, ...(token ? { Authorization: `Bearer ${token}` } : cookies ? { Cookie: cookies } : {}) };
 }
 // 是否有可能已登录。小程序/App 的会话 Cookie 存在本地，没有就必然是未登录，不必发请求；
 // H5 的会话 Cookie 是 HttpOnly，读不到，只能请求后判断。
 export function hasStoredSession(): boolean {
   if (isH5) return true;
-  return Boolean(uni.getStorageSync("chic.session.cookies") || getToken());
+  return hasCookieSession() || Boolean(getToken());
+}
+// 有没有 Cookie 会话（游客、邮箱登录）。微信登录只有令牌，没有 Cookie。
+export function hasCookieSession(): boolean {
+  if (isH5) return true;
+  return Boolean(uni.getStorageSync("chic.session.cookies"));
 }
 export function clearCookies() {
   clearImageCache();
@@ -106,7 +115,10 @@ export async function requestRaw<T>(url: string, options: RequestOptions = {}): 
   // #endif
   const body = data as { message?: string; code?: number; traceId?: string } | undefined;
   if (status! < 200 || status! >= 300) {
-    if (status! === 401) uni.$emit("chic:unauthorized");
+    // 登录、退出这几个认证接口自己返回的 401（密码错误、令牌已失效）就是它们的正常结果，不代表“当前会话过期”：
+    // 否则输错一次密码会把已登录的人踢下线，退出登录时还会触发一次静默重新登录
+    const authEndpoint = /\/api\/auth\/|\/api\/v1\/auth\/(?:wechat|guest|token)(?:\?|$)/.test(url);
+    if (status! === 401 && !authEndpoint) uni.$emit("chic:unauthorized");
     throw new ApiError(body?.message || `请求失败 (${status!})`, status!, body?.code, body?.traceId);
   }
   return data as T;
